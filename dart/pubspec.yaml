@@ -1,0 +1,12 @@
+name: ownkey_backup
+description: Own-key encrypted backups for mobile apps (OKB1 format). Password and recovery key, chunked AES-256-GCM, bounded parameters.
+version: 0.1.0-dev
+repository: https://github.com/vmaliborskyi/ownkey-backup
+environment:
+  sdk: ^3.10.0
+dependencies:
+  cryptography: ^2.9.0
+  unorm_dart: ^0.3.0
+dev_dependencies:
+  lints: ^6.1.0
+  test: ^1.33.0

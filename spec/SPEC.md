@@ -131,7 +131,8 @@ KEK = Argon2id(password = utf8(NFC(password)), salt = salt,
   same password typed on different keyboards and systems gives the same key.
 - The password MUST NOT be empty.
 - Bounds for values read from a file: `memoryKiB` 8 .. 65536,
-  `iterations` 1 .. 10, `parallelism` 1 .. 4. Anything else MUST be rejected
+  `iterations` 1 .. 10, `parallelism` 1 .. 4, and `memoryKiB` ≥ 8 × `parallelism`
+  (an Argon2 requirement). Anything else MUST be rejected
   before running Argon2id.
 - Recommended values for writing: `memoryKiB` 19456, `iterations` 2,
   `parallelism` 1 (OWASP minimum; a few seconds on a weak phone).
