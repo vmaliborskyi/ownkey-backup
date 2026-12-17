@@ -25,8 +25,8 @@ class PointyCastleProvider implements CryptoProvider {
         return (pc.GCMBlockCipher(pc.AESEngine())..init(encrypt, params))
             .process(data);
       case AeadAlg.chacha20poly1305:
-        // pointycastle 4.0.0: ChaCha20Poly1305.process() drops the tag
-        // (found by the cross-provider tests), so call the streaming API.
+        // Streaming calls; checked against the RFC 8439 vectors in
+        // vectors/primitives.json like every other primitive.
         final c = pc.ChaCha20Poly1305(pc.ChaCha7539Engine(), pc.Poly1305())
           ..init(encrypt, params);
         final out = Uint8List(c.getOutputSize(data.length));

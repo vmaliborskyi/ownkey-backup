@@ -16,7 +16,7 @@ hybrid recipient slots.
 |---|---|---|---|---|---|---|
 | `cryptography` | 2.9.0 (2025-11-21) | dint.dev | 1 694 416 | pure Dart | AES-GCM, ChaCha20-Poly1305, SHA-512, HMAC, HKDF, Argon2id | **Provider 1 (default).** Widely used, complete for v1. |
 | `cryptography_flutter` | 2.3.4 (2025-11-21) | dint.dev | 110 243 | platform APIs | hardware-backed AES-GCM/ChaCha on Android/iOS/macOS | Later speed-up for provider 1. |
-| `pointycastle` | 4.0.0 (2025-02-19) | bouncycastle.org | 5 043 976 | pure Dart | AES-GCM, ChaCha20-Poly1305, SHA-512, HMAC, Argon2 | **Provider 2.** Independent code base; used to cross-check provider 1. Defect found (below). |
+| `pointycastle` | 4.0.0 (2025-02-19) | bouncycastle.org | 5 043 976 | pure Dart | AES-GCM, ChaCha20-Poly1305, SHA-512, HMAC, Argon2 | **Provider 2.** Independent code base; used to cross-check provider 1. Security defect found and reported privately (below). |
 | `webcrypto` | 0.6.4 (2026-12-10) | google.dev | 67 957 | BoringSSL (native) / WebCrypto (web) | AES-GCM, SHA-512, HMAC, HKDF | Candidate for a native provider; no Argon2id and no ChaCha20-Poly1305, so it would be combined with another source for those. |
 | `sodium` / `sodium_libs` | 4.1.5+1 (2026-11-24) / 4.0.1 (2026-07-11) | skycoder42.de | 25 354 / 6 405 | libsodium (FFI) | ChaCha20-Poly1305, Argon2id, SHA-512; AES-GCM only with hardware AES | Candidate native provider for fast Argon2id. |
 | `hashlib` | 4.2.3 (2026-12-15) | bitanon.dev | 70 559 | pure Dart | hashes, HMAC, Argon2 | No AEAD; possible alternative source of Argon2id. |
@@ -57,23 +57,17 @@ the same waiting time.
 
 ## Defect found by cross-checking (security)
 
-`pointycastle` 4.0.0, `ChaCha20Poly1305` used through the one-shot
-`process()` method (inherited from `BaseAEADCipher`, which calls
-`processBytes` and never `doFinal`):
+On the first run of the cross-provider tests (every provider must pass the
+same published vectors, and files written by one provider are read by the
+other), one of the surveyed libraries showed a security defect in an AEAD
+code path. Our module is not affected: its providers are admitted only
+after passing the vectors, including forged-tag and modified-ciphertext
+cases that must fail.
 
-- encryption returns the ciphertext without the 16-byte Poly1305 tag;
-- decryption never checks a tag: a ciphertext with a forged tag, or with
-  modified bytes, "decrypts" without any error.
-
-So code that uses this call gets no authentication at all. The streaming
-calls (`processBytes` + `doFinal`) are correct, and our provider uses them;
-the RFC 8439 §2.8.2 vector is part of `vectors/primitives.json`. AES-GCM in
-pointycastle is not affected (its `process()` is implemented separately).
-
-It was caught on the first run of the cross-provider tests. Following the
-Bouncy Castle disclosure policy, it was reported privately to the maintainers
-(feedback-crypto@bouncycastle.org) on 2026-12-17 rather than as a public
-issue; details stay out of public channels until they respond.
+Following the maintainers' disclosure policy, the defect was reported
+privately on 2026-12-17. The technical details are withheld here until the
+maintainers have responded or a coordinated disclosure date is agreed; this
+section will then be completed.
 
 This is the practical case for the provider design: a library that looks
 fine in isolation can be wrong, and only an independent second implementation
