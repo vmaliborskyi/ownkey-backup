@@ -2,3 +2,4 @@
 dart/.dart_tool/
 dart/pubspec.lock
 __pycache__/
+logs/

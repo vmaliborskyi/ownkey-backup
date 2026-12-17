@@ -1,4 +1,4 @@
-/// Error classes of SPEC.md §8.
+/// Error classes of SPEC.md §11.
 sealed class OkbException implements Exception {
   const OkbException(this.message);
   final String message;
@@ -21,22 +21,36 @@ class TooNew extends OkbException {
   String get code => 'TooNew';
 }
 
-/// A header field outside its bounds, duplicate keys, unknown critical field.
+/// Unknown or forbidden suite or KDF: the app should be updated.
+class UnsupportedAlgorithm extends OkbException {
+  const UnsupportedAlgorithm(super.message);
+  @override
+  String get code => 'UnsupportedAlgorithm';
+}
+
+/// A field outside format bounds, duplicate keys, unknown critical field.
 class BadParameters extends OkbException {
   const BadParameters(super.message);
   @override
   String get code => 'BadParameters';
 }
 
-/// Unwrapping the content key failed: wrong password or recovery key.
+/// A valid file that needs more than this reader allows (SPEC.md §10).
+class ExceedsLimits extends OkbException {
+  const ExceedsLimits(super.message);
+  @override
+  String get code => 'ExceedsLimits';
+}
+
+/// No slot of the given kind unwraps: wrong password or recovery key.
 class WrongSecret extends OkbException {
   const WrongSecret([super.message = 'wrong password or recovery key']);
   @override
   String get code => 'WrongSecret';
 }
 
-/// A chunk failed authentication, the file is truncated or has trailing data,
-/// or a payload entry is invalid.
+/// Commitment mismatch, chunk failed authentication, truncated file,
+/// trailing data or an invalid payload entry.
 class Corrupted extends OkbException {
   const Corrupted(super.message);
   @override

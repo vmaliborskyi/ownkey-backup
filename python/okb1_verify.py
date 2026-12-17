@@ -1,10 +1,12 @@
-"""Independent OKB1 reader, written from spec/SPEC.md only (no shared code
-with the Dart library). Checks every case in vectors/okb1.json.
+"""Independent OKB1 reader, written from spec/SPEC.md (draft 0.2) only — no
+shared code with the Dart library, different crypto libraries (OpenSSL via
+pyca/cryptography, the Argon2 reference C code via argon2-cffi).
 
     python okb1_verify.py ../vectors/okb1.json
 """
 import base64
 import hashlib
+import hmac
 import json
 import struct
 import sys
@@ -12,12 +14,13 @@ import unicodedata
 
 from argon2.low_level import Type, hash_secret_raw
 from cryptography.exceptions import InvalidTag
-from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM, ChaCha20Poly1305
 
 MAGIC = b"OWNKEYB1"
 CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+SUITES = {"aes256gcm-sha512": AESGCM, "chacha20poly1305-sha512": ChaCha20Poly1305}
+# SPEC.md section 10 defaults.
+LIMITS = dict(memoryKiB=262144, iterations=16, parallelism=8, chunkSize=16777216)
 
 
 class OkbError(Exception):
@@ -49,38 +52,54 @@ def b64(v, n):
     return b
 
 
+def hkdf_extract(salt, ikm):
+    return hmac.new(salt, ikm, hashlib.sha512).digest()
+
+
+def hkdf_expand(prk, info, length):
+    out, t, i = b"", b"", 1
+    while len(out) < length:
+        t = hmac.new(prk, t + info + bytes([i]), hashlib.sha512).digest()
+        out += t
+        i += 1
+    return out[:length]
+
+
 def parse_recovery(text):
-    bits = acc = 0
-    out = bytearray()
+    vals = []
     for ch in text.upper():
         if ch in " -":
             continue
-        ch = {"O": "0", "I": "1", "L": "1"}.get(ch, ch)
-        acc = (acc << 5) | CROCKFORD.index(ch)
-        bits += 5
-        if bits >= 8:
-            bits -= 8
-            out.append((acc >> bits) & 0xFF)
-    if len(out) != 20:
-        raise ValueError("recovery key must be 20 bytes")
-    return bytes(out)
+        vals.append(CROCKFORD.index({"O": "0", "I": "1", "L": "1"}.get(ch, ch)))
+    if len(vals) != 52:
+        raise ValueError("recovery key must have 52 characters")
+    n = 0
+    for v in vals:
+        n = (n << 5) | v
+    if n & 0xF:
+        raise ValueError("unused bits must be zero")
+    return (n >> 4).to_bytes(32, "big")
 
 
-def read_header(data):
+def parse_json(raw, what):
+    try:
+        return json.loads(raw.decode("utf-8"), object_pairs_hook=no_dupes)
+    except OkbError:
+        raise
+    except Exception:
+        fail("Corrupted", f"{what} JSON")
+
+
+def read(data):
     if len(data) < 12 or data[:8] != MAGIC:
         fail("NotABackup")
     (hlen,) = struct.unpack(">I", data[8:12])
     if not 1 <= hlen <= 65536:
         fail("BadParameters", "header_len")
-    if 12 + hlen > len(data):
+    if 12 + hlen + 4 > len(data):
         fail("Corrupted", "truncated header")
     raw = data[12 : 12 + hlen]
-    try:
-        h = json.loads(raw.decode("utf-8"), object_pairs_hook=no_dupes)
-    except OkbError:
-        raise
-    except Exception:
-        fail("Corrupted", "header JSON")
+    h = parse_json(raw, "header")
     if not isinstance(h, dict) or h.get("format") != "ownkey-backup":
         fail("NotABackup")
     v = h.get("version")
@@ -88,55 +107,101 @@ def read_header(data):
         fail("BadParameters", "version")
     if v > 1:
         fail("TooNew")
-    for c in h.get("critical", []) or []:
+    for c in h.get("critical") or []:
         fail("BadParameters", f"unknown critical {c}")
-    cs = h.get("chunkSize")
-    if not isinstance(cs, int) or not 4096 <= cs <= 16 * 1024 * 1024:
-        fail("BadParameters", "chunkSize")
+    if not isinstance(h.get("suite"), str):
+        fail("BadParameters", "suite")
     app = h.get("app")
     if not isinstance(app, str) or not 1 <= len(app) <= 128 or not all(0x21 <= ord(c) <= 0x7E for c in app):
         fail("BadParameters", "app")
+    cs = h.get("chunkSize")
+    if not isinstance(cs, int) or isinstance(cs, bool) or not 4096 <= cs <= 16 * 1024 * 1024:
+        fail("BadParameters", "chunkSize")
+    b64(h.get("salt"), 32)
+    b64(h.get("commitment"), 32)
     if h.get("payload") != "files-v1":
         fail("BadParameters", "payload")
-    b64(h.get("noncePrefix"), 8)
-    keys = h.get("keys")
-    if not isinstance(keys, list) or not keys:
+    if h["suite"] not in SUITES:
+        fail("UnsupportedAlgorithm", h["suite"])
+    if cs > LIMITS["chunkSize"]:
+        fail("ExceedsLimits", "chunkSize")
+    pos = 12 + hlen
+    (klen,) = struct.unpack(">I", data[pos : pos + 4])
+    pos += 4
+    if not 1 <= klen <= 1 << 20:
+        fail("BadParameters", "keys_len")
+    if pos + klen > len(data):
+        fail("Corrupted", "truncated keys")
+    keys = parse_json(data[pos : pos + klen], "keys")
+    if not isinstance(keys, list) or not 1 <= len(keys) <= 64:
         fail("BadParameters", "keys")
-    return h, raw
+    for k in keys:
+        if not isinstance(k, dict) or not isinstance(k.get("kind"), str):
+            fail("BadParameters", "slot")
+    return h, raw, keys, pos + klen
 
 
-def find_slot(h, kind):
-    for k in h["keys"]:
-        if isinstance(k, dict) and k.get("kind") == kind:
-            return k
-    fail("WrongSecret", f"no {kind} slot")
+def schedule(suite, cek, salt):
+    prk = hkdf_extract(salt, cek)
+    return (hkdf_expand(prk, f"okb1 payload key|{suite}".encode(), 32),
+            hkdf_expand(prk, f"okb1 key commitment|{suite}".encode(), 32))
 
 
-def password_kek(slot, password):
+def try_unwrap(h, kind, slot, kek):
+    aead = SUITES[h["suite"]](kek)
+    aad = f"okb1 cek|{kind}".encode() + b64(h["salt"], 32)
+    try:
+        cek = aead.decrypt(b64(slot.get("nonce"), 12), b64(slot.get("wrapped"), 48), aad)
+    except InvalidTag:
+        return None
+    _, commitment = schedule(h["suite"], cek, b64(h["salt"], 32))
+    if not hmac.compare_digest(commitment, b64(h["commitment"], 32)):
+        fail("Corrupted", "key commitment")
+    return cek
+
+
+def kdf_params(slot):
     kdf = slot.get("kdf")
-    if not isinstance(kdf, dict) or kdf.get("alg") != "argon2id":
+    if not isinstance(kdf, dict):
         fail("BadParameters", "kdf")
+    if kdf.get("alg") != "argon2id":
+        fail("UnsupportedAlgorithm", "kdf")
     m, t, p = kdf.get("memoryKiB"), kdf.get("iterations"), kdf.get("parallelism")
-    if not (isinstance(m, int) and isinstance(t, int) and isinstance(p, int)):
+    if not all(isinstance(x, int) and not isinstance(x, bool) for x in (m, t, p)):
         fail("BadParameters", "kdf types")
-    if not (8 <= m <= 65536 and 1 <= t <= 10 and 1 <= p <= 4 and m >= 8 * p):
+    if not (1 <= p <= 16 and 8 * p <= m <= 4194304 and 1 <= t <= 64):
         fail("BadParameters", "kdf bounds")
+    return m, t, p
+
+
+def open_password(h, keys, password):
+    slots = [s for s in keys if s["kind"] == "password"]
+    if not slots:
+        fail("WrongSecret", "no password slot")
+    params = [(s, kdf_params(s), b64(s.get("salt"), 16)) for s in slots]
+    for _, (m, t, p), _ in params:
+        if m > LIMITS["memoryKiB"] or t > LIMITS["iterations"] or p > LIMITS["parallelism"]:
+            fail("ExceedsLimits", "argon2")
     if not password:
         fail("WrongSecret", "empty password")
     pw = unicodedata.normalize("NFC", password).encode("utf-8")
-    return hash_secret_raw(pw, b64(slot.get("salt"), 16), t, m, p, 32, Type.ID)
+    for s, (m, t, p), salt in params:
+        cek = try_unwrap(h, "password", s, hash_secret_raw(pw, salt, t, m, p, 32, Type.ID))
+        if cek is not None:
+            return cek
+    fail("WrongSecret")
 
 
-def recovery_kek(slot, key):
-    return HKDF(hashes.SHA256(), 32, b64(slot.get("salt"), 16), b"okb1-recovery").derive(key)
-
-
-def unwrap(slot, kind, kek):
-    w = b64(slot.get("wrapped"), 48)
-    try:
-        return AESGCM(kek).decrypt(b64(slot.get("nonce"), 12), w, b"okb1-cek:" + kind.encode())
-    except InvalidTag:
-        fail("WrongSecret")
+def open_recovery(h, keys, key):
+    slots = [s for s in keys if s["kind"] == "recovery"]
+    if not slots:
+        fail("WrongSecret", "no recovery slot")
+    for s in slots:
+        kek = hkdf_expand(hkdf_extract(b64(s.get("salt"), 32), key), b"okb1 recovery kek", 32)
+        cek = try_unwrap(h, "recovery", s, kek)
+        if cek is not None:
+            return cek
+    fail("WrongSecret")
 
 
 def check_name(name):
@@ -177,18 +242,13 @@ def decode_payload(p):
 
 
 def decrypt(data, password=None, recovery=None):
-    h, raw = read_header(data)
-    if password is not None:
-        slot = find_slot(h, "password")
-        cek = unwrap(slot, "password", password_kek(slot, password))
-    else:
-        slot = find_slot(h, "recovery")
-        cek = unwrap(slot, "recovery", recovery_kek(slot, recovery))
-    hh = hashlib.sha256(raw).digest()
-    prefix = b64(h["noncePrefix"], 8)
+    h, raw, keys, pos = read(data)
+    cek = open_password(h, keys, password) if password is not None else open_recovery(h, keys, recovery)
+    payload_key, _ = schedule(h["suite"], cek, b64(h["salt"], 32))
+    aead = SUITES[h["suite"]](payload_key)
+    hh = hashlib.sha512(raw).digest()
     cs = h["chunkSize"]
-    aes = AESGCM(cek)
-    pos, idx, saw_last, payload = 12 + len(raw), 0, False, bytearray()
+    idx, saw_last, payload = 0, False, bytearray()
     while pos < len(data):
         if pos + 4 > len(data):
             fail("Corrupted", "truncated chunk")
@@ -199,9 +259,9 @@ def decrypt(data, password=None, recovery=None):
         last = pos + cl == len(data)
         if not last and cl != cs + 16:
             fail("Corrupted", "short chunk")
-        aad = hh + struct.pack(">IB", idx, 1 if last else 0)
         try:
-            payload += aes.decrypt(prefix + struct.pack(">I", idx), data[pos : pos + cl], aad)
+            payload += aead.decrypt(b"\0" * 4 + struct.pack(">Q", idx), data[pos : pos + cl],
+                                    hh + struct.pack(">QB", idx, 1 if last else 0))
         except InvalidTag:
             fail("Corrupted", f"chunk {idx}")
         pos += cl
@@ -214,7 +274,7 @@ def decrypt(data, password=None, recovery=None):
 def main(path):
     doc = json.load(open(path, encoding="utf-8"))
     assert doc["format"] == "okb1-test-vectors"
-    failures = 0
+    failures = checks = 0
     for v in doc["vectors"]:
         data = base64.b64decode(v["file"])
         ways = []
@@ -232,9 +292,10 @@ def main(path):
             except OkbError as e:
                 ok = exp.get("error") == e.code
                 res = e.code
+            checks += 1
             failures += not ok
             print(f"{'PASS' if ok else 'FAIL'}  {v['name']:<28} via {how:<8} -> {res}")
-    print(f"\n{failures} failure(s)")
+    print(f"\n{checks} checks, {failures} failure(s)")
     return 1 if failures else 0
 
 
