@@ -91,8 +91,9 @@ section "How the work is done", and the work log.
 **Lead:** "Reporting the bug to the pointycastle developers makes sense."
 
 **Done:** the defect is a security issue, and the Bouncy Castle disclosure
-policy asks for a private report by e-mail, so a private report was sent to feedback-crypto@bouncycastle.org on 2026-12-17
-(approved by the lead) instead of a public GitHub issue.
+policy asks for a private report by e-mail. A private report was therefore
+sent to feedback-crypto@bouncycastle.org on 2026-12-17 (approved by the
+lead) instead of a public GitHub issue.
 
 ## D6 · 2026-12-17 · Where the code lives and when it is published
 
@@ -104,6 +105,20 @@ once a week."
 (git.life-on.com.ua) with a daily safety push; every Friday the week's
 commits, already tested, are published to GitHub as a fast-forward. Commit
 dates are kept, so the history shows the daily work.
+
+## D7 · 2026-12-17 · No technical details before the maintainers respond
+
+**Lead:** "Why the hurry? Fix it." — on finding that the weekly publication
+had carried the technical description of the reported defect into the public
+repository before the maintainers had answered.
+
+**Done:** the technical details were removed from the current documents and
+code comments (`docs/LIBRARIES.md`, this log, the work log, the provider
+source); they will be published after the maintainers respond or on an
+agreed disclosure date. Rule from now on: anything about an unfixed
+vulnerability stays out of the repository until it is fixed or disclosed in
+coordination with the maintainers, and the weekly publication is checked for
+it before the push.
 
 ---
 
