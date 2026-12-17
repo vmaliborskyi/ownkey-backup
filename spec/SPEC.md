@@ -1,14 +1,21 @@
 # ownkey-backup format, version 1 (OKB1)
 
-Status: **draft 0.1** · 2026-12-17 · Licence of this document: CC-BY-4.0
+Status: **draft 0.2** · 2026-12-17 · Licence of this document: CC-BY-4.0
 
 This document describes an encrypted backup file for mobile apps. The user's
 data is encrypted with a random content key; the content key is wrapped by one
 or more user secrets (a password, a recovery key, later a recipient's public
 key). Anyone can implement this format; the test vectors in `vectors/` are the
-contract between implementations.
+contract between implementations. Threats, forecasts and the reasons behind
+the choices below are in [docs/THREAT-MODEL.md](../docs/THREAT-MODEL.md).
 
 The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
+
+Changes from draft 0.1: named algorithm suites; key commitment; key slots moved
+out of the authenticated header so a password can be changed without
+re-encrypting the content; SHA-512 family instead of SHA-256; 256-bit recovery
+key; 64-bit chunk counter; format bounds separated from reader limits; two new
+error classes.
 
 ## 1. Goals and non-goals
 
@@ -16,106 +23,142 @@ Goals:
 
 - Only the holder of a secret can read the content. The app developer, the
   storage provider and the transport cannot.
+- Data stays confidential for decades, including against an attacker who
+  stores the file today and owns a large quantum computer later.
 - Any change to the file is detected: modified, reordered, removed or appended
-  blocks, a modified header, a truncated file.
-- A file from an untrusted source cannot exhaust memory or time on the device
-  (all parameters read from the file are bounded).
-- Large backups can be written and read as a stream, block by block.
+  blocks, a modified header, a truncated file. A file opens to one content
+  only, whichever valid secret is used (key commitment).
+- A file from an untrusted source cannot exhaust memory or time on the device.
+- Algorithms can be replaced without changing the file structure, and the
+  crypto library can be replaced without changing the format.
 - A backup can be restored without the app that made it, with an independent
-  implementation (for example the command-line decryptor).
+  implementation.
 
 Non-goals (version 1):
 
 - Hiding metadata in the header (creation time, app id, sizes). The header is
   readable without a secret and MUST NOT contain personal data.
-- Deduplication, incremental backups, compression (photos and PDFs are
-  already compressed).
-- Public-key recipients. The key slot list is designed for them (section 5.5),
-  they come in a later version together with selective packages.
+- Proving who made a file. Anyone who can open a file can also make one.
+  Sender signatures are reserved for a later version (section 13).
 
 ## 2. Notation
 
-- `u8`, `u16`, `u32`, `u64`: unsigned integers, big-endian.
-- `||`: concatenation.
-- `b64(x)`: standard Base64 with padding (RFC 4648 §4).
-- `SHA256`, `HKDF-SHA256` (RFC 5869), `AES-256-GCM` (NIST SP 800-38D, 96-bit
-  nonce, 128-bit tag), `Argon2id` (RFC 9106, version 0x13).
-- `utf8(s)`: UTF-8 encoding of string `s`.
+- `u32(x)`, `u64(x)`: unsigned big-endian integers of 4 and 8 bytes.
+- `b64`: standard Base64 with padding (RFC 4648 §4).
+- `||`: concatenation. `utf8(s)`: UTF-8 bytes of `s`.
+- `H`, `HKDF`: the hash and HKDF (RFC 5869) of the file's suite (section 5).
 
 ## 3. File layout
 
 ```
 magic        8 bytes   "OWNKEYB1" (ASCII)
-header_len   u32       length of header in bytes, 1 .. 65536
-header       bytes     UTF-8 JSON object (section 4)
-chunk*       repeated  u32 chunk_len || ciphertext || tag(16)
+header_len   u32       1 .. 65536
+header       bytes     UTF-8 JSON object (section 4), authenticated
+keys_len     u32       1 .. 1048576
+keys         bytes     UTF-8 JSON array of key slots (section 7)
+chunk*       repeated  u32 chunk_len || sealed chunk
 ```
 
-- `chunk_len` = length of ciphertext + 16.
+- `chunk_len` = length of ciphertext + 16 (tag).
 - There MUST be at least one chunk. An empty backup has one chunk with an
-  empty plaintext (`chunk_len` = 16).
+  empty plaintext.
 - Every chunk except the last MUST carry exactly `chunkSize` plaintext bytes.
-  The last chunk carries 0 .. `chunkSize` bytes.
-- The last chunk is the one that ends exactly at the end of the file. Any data
-  after an authenticated last chunk is an error.
+  The last chunk carries 0 .. `chunkSize` bytes and ends exactly at the end of
+  the file.
+- Readers MUST reject the file if a length field is outside its bounds, if
+  `chunk_len` < 16 or > `chunkSize` + 16, or if anything extends past the end
+  of the file.
 
-Implementations reading a file MUST reject it if `header_len` is outside
-1 .. 65536, if `chunk_len` < 16 or `chunk_len` > `chunkSize` + 16, or if a
-chunk extends past the end of the file.
+The key slots are outside the authenticated header on purpose: adding,
+removing or replacing a slot (a new password, a new recipient) rewrites only
+the beginning of the file. Slots protect themselves: a slot can only produce
+the content key if it was made by someone who knew it, and the key commitment
+(section 6) rejects any other key.
 
 ## 4. Header
 
-The header is a JSON object (RFC 8259). It is hashed as the exact bytes stored
-in the file, so no canonical form is needed.
+JSON object (RFC 8259), hashed as the exact bytes stored. Duplicate keys MUST
+cause rejection (`BadParameters`), in the header and in the key slots.
 
-| Field | Type | Required | Meaning |
+| Field | Type | Req. | Meaning |
 |---|---|---|---|
-| `format` | string | yes | MUST be `"ownkey-backup"` |
-| `version` | integer | yes | Format version. This document: `1` |
-| `app` | string | yes | Reverse-DNS id of the app that wrote the file, e.g. `"app.quietapps.archy"`. 1 .. 128 ASCII chars |
-| `kind` | string | no | App-defined kind of content, e.g. `"backup"` (default) or `"transfer"` |
-| `createdAt` | string | no | UTC time, RFC 3339, e.g. `"2026-12-17T12:00:00Z"` |
-| `appVersion` | string | no | Version of the writing app, up to 64 chars |
-| `chunkSize` | integer | yes | Plaintext bytes per chunk, 4096 .. 16777216 (4 KiB .. 16 MiB). Recommended: 1048576 |
-| `noncePrefix` | string | yes | `b64` of 8 random bytes |
-| `keys` | array | yes | Key slots, at least one (section 5) |
-| `payload` | string | yes | Content encoding: `"files-v1"` (section 7) |
+| `format` | string | yes | `"ownkey-backup"` |
+| `version` | integer | yes | `1` |
+| `suite` | string | yes | Algorithm suite (section 5) |
+| `app` | string | yes | Reverse-DNS id of the writing app, 1 .. 128 printable ASCII |
+| `kind` | string | no | App-defined, 1 .. 64 chars, default `"backup"` |
+| `createdAt` | string | no | UTC, RFC 3339, e.g. `"2026-12-17T12:00:00Z"` |
+| `appVersion` | string | no | Up to 64 chars |
+| `chunkSize` | integer | yes | 4096 .. 16777216. Recommended 1048576 |
+| `salt` | string | yes | `b64` of 32 random bytes, new for every file |
+| `commitment` | string | yes | `b64` of 32 bytes (section 6) |
+| `payload` | string | yes | `"files-v1"` (section 9) |
+| `critical` | array | no | Names of fields a reader MUST understand |
 
-Rules:
+- A reader MUST reject a `version` it does not support with `TooNew`.
+- A reader MUST ignore unknown fields unless `critical` names them; if
+  `critical` names a field the reader does not understand, `BadParameters`.
 
-- A reader MUST reject a file whose `version` is greater than the highest
-  version it supports, with a distinct "newer version" error.
-- A reader MUST ignore unknown fields, except fields listed in a top-level
-  array `critical` (reserved): if `critical` names a field the reader does not
-  understand, the file MUST be rejected.
-- Duplicate JSON keys MUST cause rejection.
+## 5. Algorithm suites
 
-## 5. Keys
+A suite fixes the AEAD and the hash. New suites can be added without a new
+format version; a reader that does not know a suite MUST report
+`UnsupportedAlgorithm` (so the app can say "update the app", not "file is
+damaged").
 
-### 5.1 Content key
+| Suite id | AEAD | Hash / HKDF | Status |
+|---|---|---|---|
+| `aes256gcm-sha512` | AES-256-GCM, 12-byte nonce, 16-byte tag | SHA-512 | recommended |
+| `chacha20poly1305-sha512` | ChaCha20-Poly1305 (RFC 8439) | SHA-512 | allowed |
 
-The content encryption key `CEK` is 32 random bytes from a cryptographically
-secure generator, new for every file. It is never stored in clear.
+Status values and what they mean:
 
-### 5.2 Key slots
+- `recommended`: default for writing.
+- `allowed`: may be written (for example on devices without AES hardware).
+- `deprecated`: MUST still be readable; MUST NOT be written; apps SHOULD
+  re-encrypt such backups with a recommended suite (section 12).
+- `forbidden`: readers MUST refuse with `UnsupportedAlgorithm`.
 
-Each element of `keys` is an object with at least `kind`. The `CEK` is wrapped
-for each slot with AES-256-GCM:
+Status changes are published in this document; the registry in each
+implementation follows it.
+
+## 6. Key schedule and key commitment
 
 ```
-wrapped = AES-256-GCM-Encrypt(key = KEK, nonce = slot.nonce,
-                              aad = utf8("okb1-cek:" || kind), plaintext = CEK)
+CEK          = 32 random bytes, new for every file, never stored in clear
+PRK          = HKDF-Extract(salt = header.salt, ikm = CEK)
+payload_key  = HKDF-Expand(PRK, utf8("okb1 payload key|"     || suite), 32)
+commitment   = HKDF-Expand(PRK, utf8("okb1 key commitment|"  || suite), 32)
 ```
 
-- `nonce`: `b64` of 12 random bytes.
-- `wrapped`: `b64` of ciphertext (32 bytes) || tag (16 bytes), 48 bytes total.
-- A writer MUST include a `password` slot or a `recovery` slot (or both).
-  Archy writes both.
-- A reader MUST skip slots whose `kind` it does not know.
-- If unwrapping fails (tag mismatch), the secret is wrong: the reader MUST
-  report "wrong secret", not "corrupted file".
+The writer stores `commitment` in the header. After unwrapping a CEK from any
+slot, the reader MUST recompute `commitment` and compare it in constant time
+before using the key. A mismatch is `Corrupted`. This makes the file commit to
+one content key: a crafted slot cannot make the same file open to different
+contents for different secrets, which AES-GCM and ChaCha20-Poly1305 alone do
+not guarantee.
 
-### 5.3 Password slot: `kind = "password"`
+## 7. Key slots
+
+`keys` is a JSON array of 1 .. 64 objects, each with at least `kind`. Readers
+MUST skip slots whose `kind` they do not know. A file MAY have several slots of
+the same kind (for example two passwords); a reader tries them in order.
+
+The CEK is wrapped for each slot with the suite's AEAD:
+
+```
+wrapped = AEAD-Seal(key = KEK, nonce = slot.nonce,
+                    aad = utf8("okb1 cek|" || kind) || header.salt,
+                    plaintext = CEK)
+```
+
+- `nonce`: `b64` of 12 random bytes. `wrapped`: `b64` of 48 bytes.
+- If unwrapping fails, the reader tries the next slot of that kind. If none
+  succeeds: `WrongSecret`, never `Corrupted`.
+- A writer MUST include at least one slot a person can use without the app
+  (a password or a recovery key).
+
+### 7.1 `password`
 
 | Field | Meaning |
 |---|---|
@@ -124,119 +167,137 @@ wrapped = AES-256-GCM-Encrypt(key = KEK, nonce = slot.nonce,
 
 ```
 KEK = Argon2id(password = utf8(NFC(password)), salt = salt,
-               m = memoryKiB, t = iterations, p = parallelism, length = 32)
+               m, t, p, version 0x13, length = 32)
 ```
 
-- The password MUST be normalised to Unicode NFC before encoding, so that the
-  same password typed on different keyboards and systems gives the same key.
-- The password MUST NOT be empty.
-- Bounds for values read from a file: `memoryKiB` 8 .. 65536,
-  `iterations` 1 .. 10, `parallelism` 1 .. 4, and `memoryKiB` ≥ 8 × `parallelism`
-  (an Argon2 requirement). Anything else MUST be rejected
-  before running Argon2id.
-- Recommended values for writing: `memoryKiB` 19456, `iterations` 2,
-  `parallelism` 1 (OWASP minimum; a few seconds on a weak phone).
+- The password MUST be normalised to Unicode NFC and MUST NOT be empty.
+- Format bounds: `parallelism` 1 .. 16, `memoryKiB` 8 × `parallelism` ..
+  4194304 (4 GiB), `iterations` 1 .. 64. Outside: `BadParameters`.
+- Writers SHOULD use at least `memoryKiB` 65536, `iterations` 3,
+  `parallelism` 4 (RFC 9106, second recommended option), and MAY use more on
+  strong devices.
+- Reader limits are separate from format bounds (section 10).
 
-### 5.4 Recovery-key slot: `kind = "recovery"`
+### 7.2 `recovery`
 
 | Field | Meaning |
 |---|---|
-| `salt` | `b64` of 16 random bytes |
+| `salt` | `b64` of 32 random bytes |
 
 ```
-KEK = HKDF-SHA256(ikm = recovery_key (20 bytes), salt = salt,
-                  info = utf8("okb1-recovery"), length = 32)
+KEK = HKDF(ikm = recovery_key (32 bytes), salt = salt,
+           info = utf8("okb1 recovery kek"), length = 32)
 ```
 
-The recovery key is 20 random bytes (160 bits). It is shown to the user once as
-32 characters of Crockford Base32 in 8 groups of 4, e.g.
-`7K3D-Q9XA-…`. Readers MUST accept upper and lower case, ignore spaces and
-hyphens, and map `O`→`0`, `I`/`L`→`1` as in Crockford Base32.
+The recovery key is 32 random bytes (256 bits). It is shown once as 52
+characters of Crockford Base32 (the last character carries 1 bit; its 4 unused
+bits MUST be zero) in 13 groups of 4. Readers MUST accept upper and lower
+case, ignore spaces and hyphens, and read `O` as `0`, `I` and `L` as `1`.
 
-### 5.5 Reserved kinds
+### 7.3 Reserved: `recipient-*`
 
-Kinds starting with `recipient-` are reserved for public-key recipients
-(planned: hybrid X25519 + ML-KEM-768) and for selective packages addressed to
-another person. They are not defined in version 1.
+Kinds starting with `recipient-` are reserved for public keys (sharing and
+selective packages for another person). Any such kind MUST be a hybrid of a
+post-quantum KEM (ML-KEM, FIPS 203) and a classical one, so that breaking
+either alone does not reveal the CEK. Classical-only public-key slots
+(RSA, X25519 alone) MUST NOT be defined. The concrete choice (ML-KEM-1024 or
+ML-KEM-768 combinations) is made in the milestone that adds selective
+packages.
 
-## 6. Content encryption
+## 8. Content encryption
 
 ```
-header_hash = SHA256(header bytes as stored)
-nonce_i     = b64decode(noncePrefix) (8 bytes) || u32(i)
-aad_i       = header_hash (32) || u32(i) || u8(last ? 1 : 0)
-chunk_i     = AES-256-GCM-Encrypt(key = CEK, nonce = nonce_i,
-                                  aad = aad_i, plaintext = block_i)
+header_hash = H(header bytes as stored)               (64 bytes for SHA-512)
+nonce_i     = u32(0) || u64(i)
+aad_i       = header_hash || u64(i) || u8(last ? 1 : 0)
+chunk_i     = AEAD-Seal(key = payload_key, nonce = nonce_i,
+                        aad = aad_i, plaintext = block_i)
 ```
 
-- `i` is the chunk index, starting at 0. A file MUST NOT have more than 2^32
-  chunks.
+- `i` starts at 0. Nonces never repeat because `payload_key` is new for
+  every file.
 - Binding the header hash, the index and the "last" flag into every chunk
-  detects a modified header, reordered or removed chunks, a truncated file and
-  appended chunks.
-- A reader that streams MUST NOT release plaintext of a chunk to the app as
-  final before it has verified that chunk's tag, and MUST treat the backup as
-  incomplete until it has verified a chunk with `last = 1` at the end of the
-  file.
+  detects a modified header, reordered, removed or appended chunks and a
+  truncated file.
+- A streaming reader MUST NOT treat plaintext as final before that chunk's tag
+  is verified, and MUST treat the backup as incomplete until it has verified a
+  chunk with `last = 1` at the end of the file.
 
-## 7. Payload `files-v1`
+## 9. Payload `files-v1`
 
-The decrypted chunks, concatenated, form the payload: a sequence of entries,
-sorted by name (byte order of the UTF-8 name):
+The decrypted chunks, concatenated, are a sequence of entries sorted by the
+byte order of the UTF-8 name:
 
 ```
 entry = u16 name_len || utf8(name) || u64 data_len || data
 ```
 
 - `name_len` 1 .. 65535; names MUST be valid UTF-8 in NFC.
-- Names are relative paths with `/` as separator. A name MUST NOT be empty,
-  start with `/`, contain a `\` or a NUL, or contain a `.` or `..` path
-  segment. Readers MUST reject such names before writing anything to disk.
-- Names MUST be unique. A duplicate name MUST cause rejection.
-- `data_len` is u64 so files above 4 GiB are possible; a reader MAY refuse
-  sizes it cannot handle, with a clear error.
+- Names are relative paths with `/`. A name MUST NOT be empty, start with `/`,
+  contain `\` or NUL, or contain an empty, `.` or `..` segment. Readers MUST
+  reject such names before writing anything to disk.
+- Names MUST be unique.
 
-## 8. Errors
+## 10. Reader limits
 
-Implementations SHOULD distinguish at least:
+Format bounds say what a valid file may contain; reader limits say what this
+device is willing to spend. Readers MUST check limits before any expensive
+work and report `ExceedsLimits` (not `BadParameters`), so the app can say
+"this backup needs a stronger device". Recommended defaults for phones:
+
+| Limit | Default |
+|---|---|
+| Argon2id `memoryKiB` | 262144 (256 MiB) |
+| Argon2id `iterations` | 16 |
+| Argon2id `parallelism` | 8 |
+| `chunkSize` | 16777216 |
+
+## 11. Errors
 
 | Error | When |
 |---|---|
 | `NotABackup` | wrong magic or `format` |
-| `TooNew` | `version` higher than supported |
-| `BadParameters` | header field outside its bounds, duplicate keys, unknown critical field |
-| `WrongSecret` | unwrapping the CEK fails |
-| `Corrupted` | chunk tag fails, truncated file, trailing data, bad payload entry |
+| `TooNew` | unsupported `version` |
+| `UnsupportedAlgorithm` | unknown or forbidden suite or KDF |
+| `BadParameters` | a field outside format bounds, duplicate keys, unknown critical field |
+| `ExceedsLimits` | valid file, but above this reader's limits |
+| `WrongSecret` | no slot of the given kind unwraps |
+| `Corrupted` | commitment mismatch, chunk tag fails, truncated file, trailing data, bad payload entry |
 
-The difference between `WrongSecret` and `Corrupted` matters for users: one
-means "try again", the other "this copy is damaged, use another one".
+`WrongSecret` means "try again"; `Corrupted` means "this copy is damaged, use
+another one".
 
-## 9. Security notes
+## 12. Algorithm lifecycle and migration
 
-- Confidentiality and integrity rest on AES-256-GCM with a fresh random CEK per
-  file and unique nonces per chunk (random 8-byte prefix plus counter).
-- Password strength is the user's limit; Argon2id slows down guessing. Apps
-  SHOULD show the recovery key once and explain that neither the app nor its
-  developer can recover a lost password.
-- AES-256 and Argon2id are considered practically resistant to quantum
-  computers; public-key recipients (future) will be hybrid.
-- The header is not secret. Apps MUST NOT put names, e-mail addresses or other
-  personal data into it.
+- Changing a password or adding a recovery key rewrites the key slots only
+  (section 3). The content is not re-encrypted.
+- When a suite becomes `deprecated`, apps SHOULD re-encrypt existing backups
+  (new CEK, new suite) the next time the user opens them, and keep reading the
+  old suite until the user's backups are migrated.
+- A reader MUST NOT fall back to a weaker suite than the file names; the suite
+  id is authenticated as part of the header.
 
-## 10. Relation to the Archy format `ARCHYBK1`
+## 13. Reserved for later versions
+
+- `recipient-*` hybrid post-quantum slots (section 7.3).
+- Sender signatures (hybrid ML-DSA + classical) for packages sent to another
+  person.
+- Padding of the payload to hide exact sizes.
+
+## 14. Relation to the Archy format `ARCHYBK1`
 
 OKB1 is derived from the backup format used in Archy since 2026 (`ARCHYBK1`).
-Changes: an app-neutral magic and domain-separation strings, a required `app`
-field, bounds on `header_len` and `chunkSize`, Unicode NFC for passwords,
-u64 file sizes and path rules in the payload, a `critical` mechanism for
-future extensions, and explicit error classes. Readers of `ARCHYBK1`,
-`LMEDLAB1` and `KOMUNALKA1` are part of the migration work (milestone 5), not of
-this format.
+Changes: app-neutral magic and labels, a required `app` field, bounds on all
+lengths and KDF parameters, Unicode NFC for passwords, u64 sizes and path rules
+in the payload, `critical` fields, named suites, key commitment, slots outside
+the authenticated header, SHA-512, a 256-bit recovery key and explicit error
+classes. Reading `ARCHYBK1`, `LMEDLAB1` and `KOMUNALKA1` belongs to the
+migration milestone, not to this format.
 
-## 11. Test vectors
+## 15. Test vectors
 
-`vectors/okb1.json` lists files with their secrets, fixed random values and the
-expected bytes (hex), plus negative cases with the expected error class. An
-implementation conforms if it produces the exact bytes for every positive
-vector when given the same random values, decrypts every positive vector, and
-reports the listed error for every negative vector.
+`vectors/okb1.json` lists files with their secrets and the expected result:
+the decrypted files, or the error class. An implementation conforms if it
+decrypts every positive vector to the listed files and reports the listed
+error for every negative vector. The vectors are made with fixed random bytes;
+`dart/tool/gen_vectors.dart` regenerates them byte for byte.

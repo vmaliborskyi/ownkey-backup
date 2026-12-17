@@ -1,22 +1,31 @@
 # ownkey_backup (Dart)
 
-Reference implementation of OKB1 ([spec](../spec/SPEC.md)), draft 0.1.
+Reference implementation of OKB1 ([spec draft 0.2](../spec/SPEC.md)).
 
 ```dart
-final file = await OkbCodec.encrypt(
+const codec = OkbCodec(); // default provider: package:cryptography
+final key = RecoveryKey.generate();          // show key.format() to the user once
+final file = await codec.encrypt(
   files: {'data.json': bytes},
   app: 'app.example.notes',
   password: password,
-  recoveryKey: RecoveryKey.generate(),
+  recoveryKey: key,
 );
-final files = await OkbCodec.decryptWithPassword(file, password);
+final files = await codec.decryptWithPassword(file, password);
+final changed = await codec.rewrap(file, recoveryKey: key, newPassword: 'new');
 ```
 
-Errors are `OkbException` subclasses: `NotABackup`, `TooNew`, `BadParameters`,
-`WrongSecret`, `Corrupted`.
+Another crypto library: `OkbCodec(provider: const PointyCastleProvider())`,
+or any class implementing `CryptoProvider` that passes the tests below.
 
-- `dart test` — unit tests and the shared test vectors.
-- `dart run tool/gen_vectors.dart` — regenerates `../vectors/okb1.json`.
+Errors are `OkbException` subclasses: `NotABackup`, `TooNew`,
+`UnsupportedAlgorithm`, `BadParameters`, `ExceedsLimits`, `WrongSecret`,
+`Corrupted`.
 
-Status: milestone 1 work in progress. Whole-file API only; streaming comes in a
-later milestone. Not yet reviewed, do not use for real data.
+- `dart test` — unit tests, cross-provider tests, provider conformance
+  (`../vectors/primitives.json`) and format vectors (`../vectors/okb1.json`),
+  for every provider.
+- `dart run tool/gen_vectors.dart` — regenerates `../vectors/okb1.json`
+  byte for byte.
+
+Whole-file API only; streaming comes in a later milestone.

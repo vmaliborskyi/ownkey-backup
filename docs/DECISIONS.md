@@ -1,0 +1,99 @@
+# Decision log — ownkey-backup
+
+How the work is run: Vitaliy Maliborskiy (project lead) sets direction and
+makes the decisions. Implementation, research and drafting are done with AI
+assistance (Claude, Anthropic), as disclosed in the NLnet proposal
+(2027-01-203). The lead's instructions are given in Ukrainian; they are
+recorded here in English translation, close to his words, so the reasoning
+behind the work stays visible.
+
+Each entry: the instruction or question, what was decided, and where it
+shows in the repository.
+
+---
+
+## D1 · 2026-12-17 · Start with the format and the core
+
+**Lead:** "The format specification and the core — I think this is where we
+should start."
+
+**Done:** milestone 1 started on the day of submission. Studied Archy's
+`ARCHYBK1` code and listed its gaps; wrote spec draft 0.1, a Dart core, test
+vectors and an independent Python verifier.
+Evidence: commits `a103f06`, `ac7155d`; `docs/WORKLOG.md`.
+
+## D2 · 2026-12-17 · Maximum security margin, now and in the future
+
+**Lead:** "Before we go on with the core, take into account as fully as
+possible all the changes in cryptography happening now, and the forecasts —
+estimate them yourself, roughly — and leave the largest possible margin, so
+that we cover every threat we can foresee now and in the future."
+
+**Done:** a review of the current state (NIST IR 8547 final, October 2026;
+FIPS 203; CNSA 2.0; RFC 9106; quantum resource estimates and expert surveys;
+key-commitment attacks on AEADs) and a written threat model with forecasts:
+`docs/THREAT-MODEL.md`. Resulting changes in spec draft 0.2:
+
+| Change | Reason |
+|---|---|
+| SHA-512 / HKDF-SHA-512 instead of SHA-256 | margin against quantum search; matches CNSA 2.0 |
+| Recovery key 256 bits instead of 160 | Grover search stays at ~2^128 |
+| Key commitment in the header | AES-GCM and ChaCha20-Poly1305 do not commit to the key |
+| Argon2id default 64 MiB / 3 / 4 (RFC 9106) instead of 19 MiB / 2 / 1 | stronger against GPU guessing; measured fast enough |
+| Format bounds separate from reader limits, new `ExceedsLimits` | parameters can grow over the years without breaking old readers |
+| Public-key slots must be hybrid post-quantum, classical-only banned | harvest-now-decrypt-later; NIST deprecates RSA/ECC after 2030 |
+| 64-bit chunk counter | no practical size limit |
+
+**Lead, on the Argon2id default:** "2–3 seconds is good, of course." —
+confirmed.
+
+## D3 · 2026-12-17 · Replaceable crypto libraries
+
+**Lead:** "Make the module modular: the libraries we use for encryption must
+be easy to replace without breaking the module. We must expect that a library
+turns out not to suit us and we want to move to another one — and that move
+must not break the service at all."
+
+**Done:**
+- Algorithms are named in the file (suite ids, `kdf.alg`, slot `kind`), with
+  a status registry (recommended → allowed → deprecated → forbidden).
+- All crypto goes through one interface, `CryptoProvider`; two providers on
+  unrelated code bases: `package:cryptography` and `package:pointycastle`.
+- A conformance gate every provider must pass: `vectors/primitives.json`
+  (RFC/NIST vectors plus values from OpenSSL and the reference Argon2 code)
+  and all format vectors. Files written by one provider are read by the other
+  in the tests.
+- Key slots live outside the authenticated header, so a password can be
+  changed (`rewrap`) without re-encrypting the content.
+- The gate caught a real defect on its first run (pointycastle's
+  ChaCha20-Poly1305 one-shot call neither adds nor checks the tag); see
+  `docs/LIBRARIES.md`.
+
+## D4 · 2026-12-17 · Document the process fully for the grant
+
+**Lead:** "Describe the work fully: that we analysed the current state of
+cryptography and the threat estimates, which details we provided for, and
+that we analysed the libraries available today. We are working on the grant
+now, so the process must be described as completely as possible. Use my
+instructions as the voice of the person working on the task."
+
+**Done:** this log, `docs/THREAT-MODEL.md`, `docs/LIBRARIES.md`, the README
+section "How the work is done", and the work log.
+
+## D5 · 2026-12-17 · Tell the library maintainers about the defect
+
+**Lead:** "Reporting the bug to the pointycastle developers makes sense."
+
+**Done:** because the defect removes authentication, it is a security issue;
+the Bouncy Castle disclosure policy asks for a private report by e-mail, so a
+private report is prepared instead of a public GitHub issue.
+
+---
+
+## Earlier decisions (proposal stage, 2026-12-17)
+
+- Selective backups and separately encrypted packages added as a milestone
+  (+80 h), for example documents meant for different people, such as
+  inheritance in Archy.
+- Licences: code Apache-2.0, specification CC-BY-4.0, test vectors CC0-1.0.
+- British spelling in English texts.

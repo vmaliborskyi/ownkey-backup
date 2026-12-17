@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'errors.dart';
 import 'strict_json.dart';
 
-/// Readable part of an OKB1 file (SPEC.md §4). Not secret.
+/// Authenticated, readable part of an OKB1 file (SPEC.md §4). Not secret.
 class OkbHeader {
   OkbHeader._(this.json, this.raw);
 
@@ -20,6 +20,7 @@ class OkbHeader {
   final Uint8List raw;
 
   int get version => json['version'] as int;
+  String get suite => json['suite'] as String;
   String get app => json['app'] as String;
   String get kind => json['kind'] as String? ?? 'backup';
   DateTime? get createdAt {
@@ -29,12 +30,10 @@ class OkbHeader {
 
   String get appVersion => json['appVersion'] as String? ?? '';
   int get chunkSize => json['chunkSize'] as int;
-  Uint8List get noncePrefix => base64.decode(json['noncePrefix'] as String);
-  List<Map<String, Object?>> get keys => [
-    for (final k in json['keys'] as List) (k as Map).cast<String, Object?>(),
-  ];
+  Uint8List get salt => base64.decode(json['salt'] as String);
+  Uint8List get commitment => base64.decode(json['commitment'] as String);
 
-  /// Parses and validates; never runs expensive crypto.
+  /// Parses and checks format bounds; never runs expensive crypto.
   static OkbHeader parse(Uint8List raw) {
     final String text;
     try {
@@ -63,6 +62,7 @@ class OkbHeader {
         }
       }
     }
+    if (j['suite'] is! String) throw const BadParameters('missing suite');
     final app = j['app'];
     if (app is! String || app.isEmpty || app.length > 128 ||
         app.codeUnits.any((u) => u < 0x21 || u > 0x7e)) {
@@ -80,26 +80,18 @@ class OkbHeader {
     if (cs is! int || cs < minChunkSize || cs > maxChunkSize) {
       throw const BadParameters('chunkSize out of bounds');
     }
-    final np = j['noncePrefix'];
-    if (np is! String || _b64Len(np) != 8) {
-      throw const BadParameters('bad noncePrefix');
+    if (b64Length(j['salt']) != 32) throw const BadParameters('bad salt');
+    if (b64Length(j['commitment']) != 32) {
+      throw const BadParameters('bad commitment');
     }
     if (j['payload'] != 'files-v1') {
       throw const BadParameters('unknown payload encoding');
     }
-    final keys = j['keys'];
-    if (keys is! List || keys.isEmpty || keys.length > 16) {
-      throw const BadParameters('bad key slot list');
-    }
-    for (final k in keys) {
-      if (k is! Map || k['kind'] is! String) {
-        throw const BadParameters('bad key slot');
-      }
-    }
     return OkbHeader._(j, raw);
   }
 
-  static int _b64Len(String s) {
+  static int b64Length(Object? s) {
+    if (s is! String) return -1;
     try {
       return base64.decode(s).length;
     } on FormatException {
