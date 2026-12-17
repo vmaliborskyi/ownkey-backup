@@ -12,4 +12,4 @@ Proposal 2027-01-203, submitted 2026-12-17. Time counts from submission.
 | 2026-12-17 | 1 | | Spec draft 0.2: suites, key commitment, slots outside the header, SHA-512, 256-bit recovery key, reader limits, two new errors | spec/SPEC.md |
 | 2026-12-17 | 1 | | Provider interface; providers on package:cryptography and package:pointycastle; primitive KATs (RFC/NIST, OpenSSL, reference Argon2); rewrap; cross-provider tests found a pointycastle ChaCha20-Poly1305 security defect (no tag added or checked) | dart/, vectors/primitives.json |
 | 2026-12-17 | 1 | | 26 format vectors regenerated (both suites, rewrap, forged slot, limits); Python verifier updated: 29/29 agree; 122 Dart tests pass | vectors/okb1.json, logs |
-| 2026-12-17 | 1 | | Decision log with the lead's instructions; README "How the work is done"; private defect report to Bouncy Castle prepared | docs/DECISIONS.md, README.md |
+| 2026-12-17 | 1 | | Decision log with the lead's instructions; README "How the work is done"; private defect report to Bouncy Castle sent | docs/DECISIONS.md, README.md |

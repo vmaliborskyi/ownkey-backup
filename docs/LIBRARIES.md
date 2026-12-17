@@ -71,9 +71,9 @@ the RFC 8439 §2.8.2 vector is part of `vectors/primitives.json`. AES-GCM in
 pointycastle is not affected (its `process()` is implemented separately).
 
 It was caught on the first run of the cross-provider tests. Following the
-Bouncy Castle disclosure policy, it is reported privately to the maintainers
-(feedback-crypto@bouncycastle.org) rather than as a public issue; details
-stay out of public channels until they respond.
+Bouncy Castle disclosure policy, it was reported privately to the maintainers
+(feedback-crypto@bouncycastle.org) on 2026-12-17 rather than as a public
+issue; details stay out of public channels until they respond.
 
 This is the practical case for the provider design: a library that looks
 fine in isolation can be wrong, and only an independent second implementation

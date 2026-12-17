@@ -47,6 +47,12 @@ key-commitment attacks on AEADs) and a written threat model with forecasts:
 **Lead, on the Argon2id default:** "2–3 seconds is good, of course." —
 confirmed.
 
+**Lead, on the 256-bit recovery key:** "We are still in development: no
+users and no clients yet, so now is the time to do it properly and as we
+think right. No economising here." — confirmed. Reason recorded with it:
+a key can be lengthened later for new files, but copies of old backups
+already stored elsewhere keep their old key for ever.
+
 ## D3 · 2026-12-17 · Replaceable crypto libraries
 
 **Lead:** "Make the module modular: the libraries we use for encryption must
@@ -86,7 +92,19 @@ section "How the work is done", and the work log.
 
 **Done:** because the defect removes authentication, it is a security issue;
 the Bouncy Castle disclosure policy asks for a private report by e-mail, so a
-private report is prepared instead of a public GitHub issue.
+private report was sent to feedback-crypto@bouncycastle.org on 2026-12-17
+(approved by the lead) instead of a public GitHub issue.
+
+## D6 · 2026-12-17 · Where the code lives and when it is published
+
+**Lead:** "We push to my own git all the time. For the report, GitHub gets a
+push once a week. We keep the data in our own git, and GitHub gets it only
+once a week."
+
+**Done:** the working repository is mirrored to the lead's Forgejo
+(git.life-on.com.ua) with a daily safety push; every Friday the week's
+commits, already tested, are published to GitHub as a fast-forward. Commit
+dates are kept, so the history shows the daily work.
 
 ---
 
