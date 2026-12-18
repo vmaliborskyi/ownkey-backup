@@ -106,6 +106,11 @@ once a week."
 commits, already tested, are published to GitHub as a fast-forward. Commit
 dates are kept, so the history shows the daily work.
 
+*Addendum 2026-12-18 (lead):* "Friday, 16:00 — and we have power cuts, so
+that has to be taken into account." The safety push to Forgejo now runs in
+the evening, in the morning and after a reboot; if a power cut prevents the
+Friday publication, Saturday or Sunday is used.
+
 ## D7 · 2026-12-17 · No technical details before the maintainers respond
 
 **Lead:** "Why the hurry? Fix it." — on finding that the weekly publication
