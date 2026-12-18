@@ -19,3 +19,4 @@ Proposal 2027-01-203, submitted 2026-12-17. Time counts from submission.
 | 2026-12-18 | 1 | | Lead's decision: both NLnet projects at full planned pace from now, without waiting for the selection results (D9) | docs/DECISIONS.md |
 | 2026-12-18 | 1 | | Review of the new elliptic-curve discrete-log results (Kiltz L[1/2, 2]; Ethereum Foundation announcement); lead's decision: Curve25519 only in a hybrid with a post-quantum algorithm (D10) | docs/DECISIONS.md |
 | 2026-12-18 | 1 | | Security watch written up: sources, method, link to the threat model and milestone reports, dated record of what it changed (D11) | docs/SECURITY-WATCH.md |
+| 2026-12-18 | 1 | | Automatic dependency check: OSV-Scanner v2.8.0 (pinned, SHA-256 checked) in CI on push and daily, plus a daily scan on the development server; first run clean (52 Dart, 5 Python packages); negative test confirms it fails on a vulnerable version | .github/workflows/ci.yml, docs/SECURITY-WATCH.md |

@@ -185,6 +185,10 @@ how each finding is assessed and turned into a decision, and keeps a dated
 record of what the watch has changed so far (D2, D3, D5/D7, D10). Each
 milestone report will include a summary of the watch for that milestone.
 
+Asked whether to add an automatic check of our dependencies for known
+vulnerabilities, he answered: "Add it." OSV-Scanner now runs in CI on every
+push and daily on a schedule, and daily on the development server.
+
 ## Earlier decisions (proposal stage, 2026-12-17)
 
 - Selective backups and separately encrypted packages added as a milestone

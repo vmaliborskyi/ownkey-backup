@@ -34,13 +34,21 @@ of what the watch has changed in this project.
    [DECISIONS.md](DECISIONS.md). The format is built for this: algorithms are
    named, not hard-coded, and every crypto library sits behind one interface
    with a shared test gate (THREAT-MODEL, section 5).
-4. **Our own findings.** Cross-checking two independent crypto libraries
+4. **Automatic dependency check.** Every resolved package of the Dart core
+   and the Python verifier is checked against the OSV database (GitHub
+   Security Advisories, PyPI, Pub and others) with
+   [OSV-Scanner](https://github.com/google/osv-scanner): in CI on every push
+   and once a day on a schedule, so a new advisory is caught even when no
+   code changes, and daily on the development server with a log. A known
+   vulnerability fails the CI run. The scanner binary is pinned to a version
+   and its SHA-256 is checked before use.
+5. **Our own findings.** Cross-checking two independent crypto libraries
    against the same published vectors is part of the watch. A security
    defect found this way is reported privately to the maintainers first;
    nothing about an unfixed or undisclosed vulnerability is published in this
    repository until it is fixed or disclosure is agreed (decision D7). The
    weekly publication step refuses to publish if such details slip in.
-5. **Reporting.** Each milestone report (`docs/MILESTONE-N.md`) includes a
+6. **Reporting.** Each milestone report (`docs/MILESTONE-N.md`) includes a
    short summary of what the watch found during the milestone and what it
    changed.
 
@@ -52,5 +60,6 @@ of what the watch has changed in this project.
 | 2026-12-17 | Survey of Dart/Flutter crypto and post-quantum packages | No single package is a safe long-term choice yet | Two unrelated providers behind one interface, both gated by the same vectors (D3) |
 | 2026-12-17 | Cross-provider testing found a security defect in a third-party library | Users of that library could be affected | Reported privately to the maintainers (D5); details withheld until they respond (D7) |
 | 2026-12-16 – 12-18 | New classical results on elliptic-curve discrete logarithms in L[1/2] time for arbitrary curves (Zhang, 2026-12-16; Kiltz, lower constant L[1/2, 2], Hexagon 2612.03048, 2026-12-16 — no practical effect claimed by the authors, not yet peer-reviewed); an unpublished, stronger attack announced by the Ethereum Foundation (no details, unconfirmed); NSA advisory PP-26-4956 (2026-12-02) asks to inventory EdDSA | The safety margin of 256-bit curves, including Curve25519, is shrinking faster than expected, although no practical break is shown | Ed25519 and X25519 may be used only paired with a post-quantum algorithm, never alone (D10). No format change: OKB1 has no curve keys, and spec section 7.3 already requires hybrid `recipient-*` slots |
+| 2026-12-18 | The daily review depends on people reading the news; an advisory for one of our dependencies should not wait for that | Known vulnerabilities in dependencies must be caught automatically | OSV-Scanner v2.8.0 in CI (push + daily) and a daily server scan; first run: no known vulnerabilities in 52 Dart and 5 Python packages; checked that it does fail on a vulnerable version (D11) |
 
 New entries are added as the watch finds them.

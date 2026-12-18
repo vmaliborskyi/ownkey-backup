@@ -1,5 +1,10 @@
 name: ci
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '17 5 * * *'   # daily: new advisories appear without any commit
+  workflow_dispatch:
 jobs:
   dart:
     runs-on: ubuntu-latest
@@ -19,3 +24,27 @@ jobs:
         with: { python-version: '3.12' }
       - run: pip install -r requirements.txt
       - run: python okb1_verify.py ../vectors/okb1.json
+  dependency-advisories:
+    # Known vulnerabilities (OSV database: GitHub advisories, PyPI, Pub and
+    # others) in every package the Dart core and the Python verifier resolve
+    # to. Fails the run if any are found. See docs/SECURITY-WATCH.md.
+    runs-on: ubuntu-latest
+    env:
+      OSV_VERSION: v2.8.0
+      OSV_SHA256: 8ef2f8645e489d8801cfa658c6e7baca2a51e8972170a09e80bedd4ccb768494
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+      - run: dart pub get
+        working-directory: dart
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: |
+          python -m venv /tmp/venv
+          /tmp/venv/bin/pip install -r python/requirements.txt
+          /tmp/venv/bin/pip freeze > /tmp/python-resolved.txt
+      - run: |
+          curl -fsSLo /tmp/osv-scanner "https://github.com/google/osv-scanner/releases/download/${OSV_VERSION}/osv-scanner_linux_amd64"
+          echo "${OSV_SHA256}  /tmp/osv-scanner" | sha256sum -c -
+          chmod +x /tmp/osv-scanner
+      - run: /tmp/osv-scanner scan -L dart/pubspec.lock -L requirements.txt:/tmp/python-resolved.txt
