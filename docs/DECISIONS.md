@@ -155,6 +155,23 @@ planned rate of about 25 hours a week each from 2026-12-18, without waiting
 for the selection results. The plans and dates stay as approved; the work
 log records the real hours.
 
+## D10 · 2026-12-18 · Curve25519 only in a hybrid, never alone
+
+**Lead:** after the 2026-12-16/17 results on elliptic-curve discrete
+logarithms (a lower constant in the L[1/2] algorithm for arbitrary curves,
+and an unpublished, stronger attack announced by the Ethereum Foundation),
+he chose: "mark Ed25519 and X25519 red — only paired with a post-quantum
+algorithm, never alone."
+
+**Done:** no change to the format is needed: OKB1 has no elliptic-curve
+keys today, and section 7.3 of the specification already requires every
+future `recipient-*` slot to combine ML-KEM with a classical KEM and forbids
+classical-only public-key slots. The rule is now explicit for every later
+milestone: X25519 or Ed25519 may appear only next to ML-KEM or ML-DSA, so
+that breaking the curve alone never exposes or forges anything. Which
+classical half to pair with ML-KEM is decided in the milestone that adds
+recipients.
+
 ## Earlier decisions (proposal stage, 2026-12-17)
 
 - Selective backups and separately encrypted packages added as a milestone
