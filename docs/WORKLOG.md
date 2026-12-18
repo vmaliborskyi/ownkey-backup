@@ -16,3 +16,4 @@ Proposal 2027-01-203, submitted 2026-12-17. Time counts from submission.
 | 2026-12-17 | 1 | | Publication incident: the weekly push had carried the technical details of the privately reported defect to GitHub; details withheld from the current documents and code (D7); apology and explanation sent to the maintainers | docs/DECISIONS.md D7, commit 13acdf6 |
 | 2026-12-17 | 1 | | Publication script hardened: embargo list kept outside the repository stops a push that contains undisclosed vulnerability details; confirmation needed on any day other than Friday; line-ending-only differences in the publishing mirror reset automatically | step-069 (lead's PC) |
 | 2026-12-18 | 1 | | Seven-month work plan with milestone 1 by week; lead approved the dates (D8) | docs/PLAN.md |
+| 2026-12-18 | 1 | | Lead's decision: both NLnet projects at full planned pace from now, without waiting for the selection results (D9) | docs/DECISIONS.md |
