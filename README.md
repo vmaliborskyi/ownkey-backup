@@ -23,6 +23,7 @@ Milestone 1 (format specification, test vectors, Dart core) in progress since
 | Format specification, draft 0.2 | [spec/SPEC.md](spec/SPEC.md) | written |
 | Threat model and forecast | [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md) | written |
 | Crypto library survey | [docs/LIBRARIES.md](docs/LIBRARIES.md) | written |
+| Security watch and its record | [docs/SECURITY-WATCH.md](docs/SECURITY-WATCH.md) | ongoing |
 | Dart core with two crypto providers | [dart/](dart/) | 122 tests pass |
 | Format test vectors (26 files) | [vectors/okb1.json](vectors/okb1.json) | generated, reproducible |
 | Primitive known-answer tests | [vectors/primitives.json](vectors/primitives.json) | RFC/NIST + OpenSSL + reference Argon2 |
@@ -54,7 +55,12 @@ happens:
 5. **Independent verification.** A second reader in Python, written only from
    the specification and using different crypto libraries, must agree with the
    Dart code on every test file.
-6. **Decisions and hours.** The project lead's instructions and decisions:
+6. **Constant security watch.** Standards, research, quantum progress and
+   advisories for every library we depend on are reviewed daily; each finding
+   is assessed against the threat model and, where needed, turned into a
+   decision. What the watch has changed so far:
+   [docs/SECURITY-WATCH.md](docs/SECURITY-WATCH.md).
+7. **Decisions and hours.** The project lead's instructions and decisions:
    [docs/DECISIONS.md](docs/DECISIONS.md). Time and evidence per task:
    [docs/WORKLOG.md](docs/WORKLOG.md). The seven-month plan with dated
    milestones: [docs/PLAN.md](docs/PLAN.md). AI assistance is used for drafting

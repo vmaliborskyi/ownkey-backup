@@ -89,6 +89,9 @@ nothing else in the code or in users' files changes.
 
 ## 6. When to revisit
 
+The triggers below are checked continuously by the security watch
+([SECURITY-WATCH.md](SECURITY-WATCH.md)), not only at fixed dates.
+
 - A suite primitive shows a practical weakness, or its library is abandoned.
 - New guidance from NIST, BSI, ANSSI or the IETF CFRG on hybrid KEMs or
   password hashing.
