@@ -56,8 +56,9 @@ happens:
    Dart code on every test file.
 6. **Decisions and hours.** The project lead's instructions and decisions:
    [docs/DECISIONS.md](docs/DECISIONS.md). Time and evidence per task:
-   [docs/WORKLOG.md](docs/WORKLOG.md). AI assistance is used for drafting code,
-   research and translation, and is disclosed to the funder.
+   [docs/WORKLOG.md](docs/WORKLOG.md). The seven-month plan with dated
+   milestones: [docs/PLAN.md](docs/PLAN.md). AI assistance is used for drafting
+   code, research and translation, and is disclosed to the funder.
 
 ## Milestones
 

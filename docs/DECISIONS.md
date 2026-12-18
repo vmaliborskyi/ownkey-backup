@@ -120,6 +120,20 @@ vulnerability stays out of the repository until it is fixed or disclosed in
 coordination with the maintainers, and the weekly publication is checked for
 it before the push.
 
+## D8 · 2026-12-18 · Keep to the seven-month schedule
+
+**Lead:** "Don't hurry — we stretch it out and work in a measured but
+competent way. We could do it fast, even the whole grant by the New Year,
+but it is planned for seven months, so we do it carefully over seven months:
+neatly and responsibly." And on 2026-12-18: "We should more or less keep to
+the schedule: we could do the whole grant in a week, but we are paid for
+seven months — take that into account."
+
+**Done:** a week-by-week plan for milestone 1 and dated milestones for the
+whole project, approved by the lead: `docs/PLAN.md`. Each milestone gets its
+budgeted time for analysis, review and testing; the specification is frozen
+only after that review.
+
 ---
 
 ## Earlier decisions (proposal stage, 2026-12-17)
