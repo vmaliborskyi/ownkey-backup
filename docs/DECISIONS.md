@@ -172,6 +172,19 @@ that breaking the curve alone never exposes or forges anything. Which
 classical half to pair with ML-KEM is decided in the milestone that adds
 recipients.
 
+## D11 · 2026-12-18 · Constant security watch, stated openly
+
+**Lead:** "We constantly monitor cryptography, protection and security, and
+we try to keep that horizon under control: where we get the data, and how we
+respond with the protection we are building and planning. That should be
+part of this grant's work."
+
+**Done:** `docs/SECURITY-WATCH.md` describes what is watched (standards,
+research, quantum progress, vulnerabilities in our dependencies, platforms),
+how each finding is assessed and turned into a decision, and keeps a dated
+record of what the watch has changed so far (D2, D3, D5/D7, D10). Each
+milestone report will include a summary of the watch for that milestone.
+
 ## Earlier decisions (proposal stage, 2026-12-17)
 
 - Selective backups and separately encrypted packages added as a milestone

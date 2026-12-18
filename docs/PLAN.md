@@ -38,4 +38,5 @@ Later milestones get the same week-by-week breakdown when they start.
 - Weekly publication to GitHub on Fridays; every commit is in the history
   with its real date.
 - Each milestone ends with a short report (`docs/MILESTONE-N.md`): what was
-  delivered, how to check it, and the evidence.
+  delivered, how to check it, the evidence, and a summary of the security
+  watch for the milestone (`docs/SECURITY-WATCH.md`).
