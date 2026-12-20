@@ -189,6 +189,51 @@ Asked whether to add an automatic check of our dependencies for known
 vulnerabilities, he answered: "Add it." OSV-Scanner now runs in CI on every
 push and daily on a schedule, and daily on the development server.
 
+## D12 · 2026-12-20 · Public history rewritten so it no longer carries the withheld details
+
+**Lead:** after checking the library's repository and finding that its
+maintainers appear to have left the project, so no fix is coming soon: "Yes,
+rewrite it. Even after the fact — we can do it, so we do it."
+
+**Done:** the history was rewritten with `git filter-repo`. Every historical
+version of the affected files now carries the same withheld wording as the
+current ones; the final tree is byte-for-byte unchanged (same tree hash
+`32d99236`). Commits from spec draft 0.2 onward have new hashes; the two
+first commits (`a103f06`, `ac7155d`) are unchanged. A backup of the old
+history is kept privately, outside any public place. Copies made by others before the rewrite
+cannot be recalled; the repository had no forks.
+
+| Old | New | Commit |
+|---|---|---|
+| `4404e86` | `8aff755` | Spec draft 0.2, threat model, library survey, providers |
+| `ad77655` | `77ca64f` | Join the GitHub history |
+| `1af1ac4` | `7bc3a28` | Add LICENSE |
+| `153ef64` | `b313100` | Decision log: recovery key, defect report, publication |
+| `13acdf6` | `e80b8d8` | Withhold details (D7) |
+| `9d16e05` | `2218394` | Seven-month plan (D8) |
+| `6e8e0cb` | `c929ea2` | D6 addendum |
+| `00a30e4` | `fe16b5d` | D9 |
+| `ddd635e` | `e553e39` | D10 |
+| `990bd7c` | `7d481b4` | Security watch (D11) |
+| `788eaac` | `f884069` | OSV check in CI |
+
+## D13 · 2026-12-20 · Check that a library is maintained, not only that it works
+
+**Lead:** "We should have dug in straight away and seen that they do not
+maintain it. For the future: analyse in more detail how well a library is
+supported." And: a library that is not developed any more keeps its
+vulnerabilities, even if they only show under certain conditions, so it has
+to go. Replace it with something current that has been developed for a long
+time, not something that has only just appeared.
+
+**Done:** the library survey now checks maintenance as well as features:
+last release and commit, who maintains it and whether they answer issues and
+pull requests, notices in the repository, how long the project has existed,
+and whether other reported defects are fixed. The second provider will be
+replaced; candidates are listed in `docs/LIBRARIES.md`. Our own report, sent
+privately on 2026-12-17, has had no reply, and the hosting organisation's
+notice of 2026-11-21 explains why.
+
 ## Earlier decisions (proposal stage, 2026-12-17)
 
 - Selective backups and separately encrypted packages added as a milestone

@@ -16,7 +16,7 @@ hybrid recipient slots.
 |---|---|---|---|---|---|---|
 | `cryptography` | 2.9.0 (2025-11-21) | dint.dev | 1 694 416 | pure Dart | AES-GCM, ChaCha20-Poly1305, SHA-512, HMAC, HKDF, Argon2id | **Provider 1 (default).** Widely used, complete for v1. |
 | `cryptography_flutter` | 2.3.4 (2025-11-21) | dint.dev | 110 243 | platform APIs | hardware-backed AES-GCM/ChaCha on Android/iOS/macOS | Later speed-up for provider 1. |
-| `pointycastle` | 4.0.0 (2025-02-19) | bouncycastle.org | 5 043 976 | pure Dart | AES-GCM, ChaCha20-Poly1305, SHA-512, HMAC, Argon2 | **Provider 2.** Independent code base; used to cross-check provider 1. Security defect found and reported privately (below). |
+| `pointycastle` | 4.0.0 (2025-02-19) | bouncycastle.org | 5 043 976 | pure Dart | AES-GCM, ChaCha20-Poly1305, SHA-512, HMAC, Argon2 | **Provider 2 — to be replaced (D13).** Independent code base; used to cross-check provider 1. Security defect found and reported privately (below). Not maintained: on 2026-11-21 Bouncy Castle, which hosts the repository, announced that the maintainers appear to have abandoned the project; no release since 4.0.0. |
 | `webcrypto` | 0.6.4 (2026-12-10) | google.dev | 67 957 | BoringSSL (native) / WebCrypto (web) | AES-GCM, SHA-512, HMAC, HKDF | Candidate for a native provider; no Argon2id and no ChaCha20-Poly1305, so it would be combined with another source for those. |
 | `sodium` / `sodium_libs` | 4.1.5+1 (2026-11-24) / 4.0.1 (2026-07-11) | skycoder42.de | 25 354 / 6 405 | libsodium (FFI) | ChaCha20-Poly1305, Argon2id, SHA-512; AES-GCM only with hardware AES | Candidate native provider for fast Argon2id. |
 | `hashlib` | 4.2.3 (2026-12-15) | bitanon.dev | 70 559 | pure Dart | hashes, HMAC, Argon2 | No AEAD; possible alternative source of Argon2id. |
@@ -79,6 +79,21 @@ plus published vectors shows it.
   independent second provider; both must pass `vectors/primitives.json` and
   `vectors/okb1.json`. The Python verifier (OpenSSL, reference Argon2) is the
   third, outside opinion.
+- 2026-12-20 (D13): `pointycastle` is no longer maintained, so it will be
+  replaced as the second provider. Direction set by the lead: libsodium
+  (through `sodium`/`sodium_libs`; libsodium itself has existed since 2013)
+  and `webcrypto` (Google, BoringSSL, since 2020). Neither is new, both are
+  under active development, and neither shares code with `cryptography`.
+  `pointycastle` stays only until its replacement passes the same gate.
+
+## How maintenance is checked (D13)
+
+For every library we depend on, or consider: date of the last release and the
+last commit; who maintains it and whether issues and pull requests get
+answers; notices in the README or repository; how long the project has
+existed; whether reported defects, especially security ones, get fixed; and
+the dependency advisories from the OSV check. A library that works but is not
+maintained is treated as a risk, because its defects stay.
 - Later: a native provider (libsodium or BoringSSL-based) for speed, admitted
   through the same tests; ML-KEM from two independent sources for recipient
   slots.
