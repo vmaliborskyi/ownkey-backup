@@ -275,3 +275,20 @@ and tests of weeks 3–4.
   inheritance in Archy.
 - Licences: code Apache-2.0, specification CC-BY-4.0, test vectors CC0-1.0.
 - British spelling in English texts.
+
+## D16 · 2026-12-21 · Weekly publication to GitHub runs on its own, from the server
+
+**Lead:** "Why should I run it? It should go to GitHub on its own every Friday,
+from my server." Both NLnet repositories (licence-evidence and ownkey-backup)
+are published the same way.
+
+**Done:** the home server publishes every Friday at 16:00 Kyiv time; if it was
+off because of a power cut, it catches up on Saturday or Sunday or after the
+next start. Only commits made in Forgejo up to Friday 16:00 are published, as
+a fast-forward, never a force push. Before pushing it checks that GitHub has no
+commits Forgejo lacks, and that no phrase from the embargo list (undisclosed
+vulnerabilities, kept on the server outside the repository) appears in the
+files or the commit messages being published. The Friday check at 15:03 runs
+the tests and a dry run and can block the publication with a stop file. Each
+repository has its own deploy key with write access to that repository only.
+This replaces the manual push of D6; the schedule of D6 stays.
