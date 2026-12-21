@@ -24,6 +24,7 @@ Milestone 1 (format specification, test vectors, Dart core) in progress since
 | Threat model and forecast | [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md) | written |
 | Crypto library survey | [docs/LIBRARIES.md](docs/LIBRARIES.md) | written |
 | Security watch and its record | [docs/SECURITY-WATCH.md](docs/SECURITY-WATCH.md) | ongoing |
+| Streaming design (decisions pending) | [docs/STREAMING.md](docs/STREAMING.md) | draft |
 | Dart core with two crypto providers | [dart/](dart/) | 122 tests pass |
 | Format test vectors (26 files) | [vectors/okb1.json](vectors/okb1.json) | generated, reproducible |
 | Primitive known-answer tests | [vectors/primitives.json](vectors/primitives.json) | RFC/NIST + OpenSSL + reference Argon2 |
