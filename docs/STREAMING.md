@@ -1,7 +1,8 @@
 # Streaming design note — ownkey-backup (milestone 1, week 2)
 
-Status: **draft for the project lead's decisions** (2026-12-21). Nothing here
-is implemented yet; code and tests follow the decisions (plan, week 2–3).
+Status: **decided 2026-12-21 (D15)** — all recommendations adopted as the
+working frame, to be revisited with the measurements and tests of weeks 3–4.
+Implementation: weeks 2–3 (plan).
 
 ## 1. Why
 

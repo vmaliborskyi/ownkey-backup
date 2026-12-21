@@ -250,6 +250,24 @@ with provider 1). The Python verifier (OpenSSL, reference Argon2) stays the
 outside, independent check. The week-2 streaming work does not depend on the
 provider and goes ahead as planned.
 
+## D15 · 2026-12-21 · Streaming: decisions S1–S8
+
+**Lead:** "All recommended. This is not ambulance work: we set these frames
+now, and in the process we will test, analyse and change them to whatever
+turns out more correct, more adaptable and more practical. For now these
+frames are fine — go ahead."
+
+**Done:** the recommendations of `docs/STREAMING.md` are adopted as the
+working frame: S1 bounded memory (about two chunks, independent of backup
+size); S2 default chunk size 1 MiB, measured in week 3; S3 restore into a
+staging directory, two-pass verification when there is no space for staging;
+S4 stop with `SourceChanged` when a source file changes, snapshot as an
+option; S5 `.partial` file, flush and fsync, atomic rename, cleanup of
+leftovers; S6 full read-back check before replacing the old copy; S7 work in
+a background isolate with progress and cancel; S8 the in-memory API stays as
+a wrapper over the streaming code. Each is revisited with the measurements
+and tests of weeks 3–4.
+
 ## Earlier decisions (proposal stage, 2026-12-17)
 
 - Selective backups and separately encrypted packages added as a milestone
