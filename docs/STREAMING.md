@@ -197,3 +197,10 @@ how a writer knows the last chunk (payload length known in advance), and
 that a reader of a stream without a known length needs one chunk of
 look-ahead. A new writer-side error `SourceChanged` (S4) belongs to the API,
 not to the file format.
+
+## 7. Implementation status
+
+| Date | Done | Where |
+|---|---|---|
+| 2026-12-21 | Streaming core: `encryptTo` (entries read as streams, one chunk buffer, `SourceChanged`, progress, cancel), `open` (reads only header and key slots), `decryptToWith…` (one chunk at a time, incremental `files-v1` parser, `finish` only after the last chunk), `rewrapTo` (chunks copied without decrypting). The in-memory API is now a wrapper over it (S8). The 26 published vectors regenerate byte for byte; 137 Dart tests pass, the Python verifier agrees 29/29. | `dart/lib/src/stream.dart`, `payload_stream.dart`, `codec.dart`, `test/stream_test.dart` |
+| next | File sink with `.partial` → fsync → rename, read-back check, cleanup (S5, S6); restore into a staging directory and the two-pass fallback (S3); background isolate (S7). | — |

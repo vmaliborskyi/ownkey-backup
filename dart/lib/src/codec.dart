@@ -9,8 +9,9 @@ import 'crypto/provider.dart';
 import 'errors.dart';
 import 'header.dart';
 import 'kdf.dart';
-import 'payload.dart';
+import 'payload_stream.dart';
 import 'recovery_key.dart';
+import 'stream.dart';
 import 'strict_json.dart';
 import 'suite.dart';
 
@@ -30,13 +31,17 @@ class _SecureRandom implements OkbRandom {
 
 /// A parsed file: header, key slots and where the chunks start. No secret.
 class OkbFile {
-  OkbFile._(this.bytes, this.header, this.suite, this.slots, this.chunksAt);
+  OkbFile._(this.header, this.suite, this.slots, this.chunksAt, this.length);
 
-  final Uint8List bytes;
   final OkbHeader header;
   final OkbSuite suite;
   final List<Map<String, Object?>> slots;
+
+  /// Offset of the first chunk.
   final int chunksAt;
+
+  /// Total file length.
+  final int length;
 
   bool hasSlot(String kind) => slots.any((s) => s['kind'] == kind);
 }
@@ -61,6 +66,8 @@ class OkbCodec {
 
   // ---------------------------------------------------------------- write
 
+  /// Encrypts [files] in memory. A wrapper over [encryptTo] (decision D15,
+  /// S8): the same code writes large backups with bounded memory.
   Future<Uint8List> encrypt({
     required Map<String, List<int>> files,
     required String app,
@@ -74,6 +81,44 @@ class OkbCodec {
     int chunkSize = 1 << 20,
     OkbRandom? random,
   }) async {
+    final sink = OkbBytesSink();
+    await encryptTo(
+      sink,
+      entries: [for (final e in files.entries) OkbEntry.bytes(e.key, e.value)],
+      app: app,
+      password: password,
+      recoveryKey: recoveryKey,
+      kdf: kdf,
+      suite: suite,
+      kind: kind,
+      appVersion: appVersion,
+      createdAt: createdAt,
+      chunkSize: chunkSize,
+      random: random,
+    );
+    return sink.takeBytes();
+  }
+
+  /// Writes a backup of [entries] to [sink] with memory bounded by about two
+  /// chunks, whatever the backup size (decision D15, S1). Reports progress in
+  /// payload bytes and stops with [Cancelled] or [SourceChanged]; the caller
+  /// discards what was written (the file sinks do that themselves, S5).
+  Future<void> encryptTo(
+    OkbSink sink, {
+    required List<OkbEntry> entries,
+    required String app,
+    String? password,
+    RecoveryKey? recoveryKey,
+    KdfParams kdf = KdfParams.standard,
+    OkbSuite suite = OkbSuite.aes256gcmSha512,
+    String? kind,
+    String? appVersion,
+    DateTime? createdAt,
+    int chunkSize = 1 << 20,
+    OkbRandom? random,
+    OkbProgress? onProgress,
+    OkbCancelToken? cancel,
+  }) async {
     suite.checkWritable();
     if (password == null && recoveryKey == null) {
       throw ArgumentError('need a password or a recovery key');
@@ -85,6 +130,9 @@ class OkbCodec {
         chunkSize > OkbHeader.maxChunkSize) {
       throw ArgumentError('chunkSize out of bounds');
     }
+    final sorted = sortedEntries(entries);
+    final total = payloadLength(sorted);
+    cancel?.check();
     final rnd = random ?? OkbRandom.secure();
     final cek = rnd.bytes(32);
     final salt = rnd.bytes(32);
@@ -107,34 +155,71 @@ class OkbCodec {
     final headerBytes = utf8.encode(jsonEncode(header));
     OkbHeader.parse(headerBytes); // same rules a reader applies
 
-    final slots = await _makeSlots(suite, cek, salt, rnd,
-        password: password, recoveryKey: recoveryKey, kdf: kdf);
+    final slots = await _makeSlots(
+      suite,
+      cek,
+      salt,
+      rnd,
+      password: password,
+      recoveryKey: recoveryKey,
+      kdf: kdf,
+    );
     final headerHash = await provider.hash(suite.hash, headerBytes);
-    final payload = encodeFiles(files);
+    cancel?.check();
 
-    final out = BytesBuilder(copy: false)
+    final start = BytesBuilder(copy: false)
       ..add(magic)
       ..add(_u32(headerBytes.length))
       ..add(headerBytes);
-    _addKeys(out, slots);
-    var index = 0, offset = 0;
-    do {
-      final end = min(offset + chunkSize, payload.length);
-      final last = end == payload.length;
+    _addKeys(start, slots);
+    await sink.add(start.takeBytes());
+
+    final buf = Uint8List(chunkSize);
+    var fill = 0, produced = 0, index = 0;
+    Future<void> seal(bool last) async {
+      cancel?.check();
       final sealed = await provider.aeadSeal(
         suite.aead,
         key: keys.payloadKey,
         nonce: _nonce(index),
-        plaintext: Uint8List.sublistView(payload, offset, end),
+        plaintext: Uint8List.sublistView(buf, 0, fill),
         aad: _aad(headerHash, index, last),
       );
-      out
-        ..add(_u32(sealed.length))
-        ..add(sealed);
-      offset = end;
+      await sink.add(_u32(sealed.length));
+      await sink.add(sealed);
       index++;
-    } while (offset < payload.length);
-    return out.takeBytes();
+      fill = 0;
+      onProgress?.call(produced, total);
+    }
+
+    Future<void> feed(List<int> data) async {
+      var p = 0;
+      while (p < data.length) {
+        final n = min(chunkSize - fill, data.length - p);
+        buf.setRange(fill, fill + n, data, p);
+        fill += n;
+        p += n;
+        produced += n;
+        if (fill == chunkSize) await seal(produced == total);
+      }
+    }
+
+    for (final (entry, name) in sorted) {
+      await feed(entryPrefix(name, entry.length));
+      var got = 0;
+      await for (final piece in entry.open()) {
+        got += piece.length;
+        if (got > entry.length) {
+          throw SourceChanged('${entry.name} grew during the backup');
+        }
+        await feed(piece);
+      }
+      if (got != entry.length) {
+        throw SourceChanged('${entry.name} shrank during the backup');
+      }
+    }
+    if (fill > 0 || index == 0) await seal(true);
+    await sink.close();
   }
 
   /// Changes secrets without re-encrypting the content (SPEC.md §12).
@@ -149,7 +234,34 @@ class OkbCodec {
     KdfParams kdf = KdfParams.standard,
     OkbRandom? random,
   }) async {
-    final f = parse(bytes);
+    final sink = OkbBytesSink();
+    await rewrapTo(
+      OkbSource.bytes(bytes),
+      sink,
+      password: password,
+      recoveryKey: recoveryKey,
+      newPassword: newPassword,
+      newRecoveryKey: newRecoveryKey,
+      kdf: kdf,
+      random: random,
+    );
+    return sink.takeBytes();
+  }
+
+  /// Streaming [rewrap]: the key-slot block changes length, so every chunk
+  /// moves; chunks are copied as they are, without decrypting.
+  Future<void> rewrapTo(
+    OkbSource source,
+    OkbSink sink, {
+    String? password,
+    RecoveryKey? recoveryKey,
+    String? newPassword,
+    RecoveryKey? newRecoveryKey,
+    KdfParams kdf = KdfParams.standard,
+    OkbRandom? random,
+    OkbCancelToken? cancel,
+  }) async {
+    final f = await open(source);
     final cek = password != null
         ? await _openPassword(f, password)
         : await _openRecovery(f, recoveryKey!);
@@ -160,19 +272,41 @@ class OkbCodec {
             !(newRecoveryKey != null && s['kind'] == 'recovery'))
           s,
     ];
-    final added = await _makeSlots(f.suite, cek, f.header.salt, rnd,
-        password: newPassword, recoveryKey: newRecoveryKey, kdf: kdf);
-    final out = BytesBuilder(copy: false)
-      ..add(Uint8List.sublistView(bytes, 0, 12 + f.header.raw.length));
-    _addKeys(out, [...added, ...kept]);
-    out.add(Uint8List.sublistView(bytes, f.chunksAt));
-    return out.takeBytes();
+    final added = await _makeSlots(
+      f.suite,
+      cek,
+      f.header.salt,
+      rnd,
+      password: newPassword,
+      recoveryKey: newRecoveryKey,
+      kdf: kdf,
+    );
+    final start = BytesBuilder(copy: false)
+      ..add(await source.read(0, 12 + f.header.raw.length));
+    _addKeys(start, [...added, ...kept]);
+    await sink.add(start.takeBytes());
+    const piece = 1 << 20;
+    for (var p = f.chunksAt; p < f.length; p += piece) {
+      cancel?.check();
+      await sink.add(await source.read(p, min(piece, f.length - p)));
+    }
+    await sink.close();
   }
 
   // ----------------------------------------------------------------- read
 
   /// Parses header and key slots; checks bounds and limits. No secret.
-  OkbFile parse(Uint8List bytes) {
+  OkbFile parse(Uint8List bytes) => _parsePrefix(bytes, bytes.length);
+
+  /// Same as [parse] for a source: reads only the header and key slots
+  /// (at most about 1 MiB), whatever the file size.
+  Future<OkbFile> open(OkbSource source) async {
+    final len = await source.length();
+    const prefix = 12 + OkbHeader.maxHeaderLength + 4 + maxKeysLength;
+    return _parsePrefix(await source.read(0, min(len, prefix)), len);
+  }
+
+  OkbFile _parsePrefix(Uint8List bytes, int length) {
     if (bytes.length < 12) throw const NotABackup();
     for (var i = 0; i < 8; i++) {
       if (bytes[i] != magic[i]) throw const NotABackup();
@@ -196,7 +330,9 @@ class OkbCodec {
     if (p + klen > bytes.length) throw const Corrupted('truncated key block');
     final Object? keys;
     try {
-      keys = strictJsonDecode(utf8.decode(Uint8List.sublistView(bytes, p, p + klen)));
+      keys = strictJsonDecode(
+        utf8.decode(Uint8List.sublistView(bytes, p, p + klen)),
+      );
     } on FormatException {
       throw const Corrupted('key block is not valid JSON');
     }
@@ -210,28 +346,81 @@ class OkbCodec {
       }
       slots.add(k.cast<String, Object?>());
     }
-    return OkbFile._(bytes, header, suite, slots, p + klen);
+    return OkbFile._(header, suite, slots, p + klen, length);
   }
 
   Future<Map<String, Uint8List>> decryptWithPassword(
-          Uint8List bytes, String password) async {
-    final f = parse(bytes);
-    return _decrypt(f, await _openPassword(f, password));
+    Uint8List bytes,
+    String password,
+  ) async {
+    final sink = OkbMemoryEntrySink();
+    await decryptToWithPassword(OkbSource.bytes(bytes), password, sink);
+    return sink.files;
   }
 
   Future<Map<String, Uint8List>> decryptWithRecoveryKey(
-          Uint8List bytes, RecoveryKey key) async {
-    final f = parse(bytes);
-    return _decrypt(f, await _openRecovery(f, key));
+    Uint8List bytes,
+    RecoveryKey key,
+  ) async {
+    final sink = OkbMemoryEntrySink();
+    await decryptToWithRecoveryKey(OkbSource.bytes(bytes), key, sink);
+    return sink.files;
+  }
+
+  /// Streams the entries of [source] into [sink] with memory bounded by
+  /// about one chunk (decision D15, S1). [OkbEntrySink.finish] is called only
+  /// after the last chunk is verified; until then the app keeps its data
+  /// untouched (S3).
+  Future<void> decryptToWithPassword(
+    OkbSource source,
+    String password,
+    OkbEntrySink sink, {
+    OkbProgress? onProgress,
+    OkbCancelToken? cancel,
+  }) async {
+    final f = await open(source);
+    await _decryptTo(
+      f,
+      source,
+      await _openPassword(f, password),
+      sink,
+      onProgress: onProgress,
+      cancel: cancel,
+    );
+  }
+
+  Future<void> decryptToWithRecoveryKey(
+    OkbSource source,
+    RecoveryKey key,
+    OkbEntrySink sink, {
+    OkbProgress? onProgress,
+    OkbCancelToken? cancel,
+  }) async {
+    final f = await open(source);
+    await _decryptTo(
+      f,
+      source,
+      await _openRecovery(f, key),
+      sink,
+      onProgress: onProgress,
+      cancel: cancel,
+    );
   }
 
   // ------------------------------------------------------------ internals
 
   Future<({Uint8List payloadKey, Uint8List commitment})> _schedule(
-      OkbSuite suite, List<int> cek, List<int> salt) async {
+    OkbSuite suite,
+    List<int> cek,
+    List<int> salt,
+  ) async {
     final prk = await provider.hkdfExtract(suite.hash, salt: salt, ikm: cek);
-    Future<Uint8List> expand(String label) => provider.hkdfExpand(suite.hash,
-        prk: prk, info: utf8.encode('$label|${suite.id}'), length: 32);
+    Future<Uint8List> expand(String label) => provider.hkdfExpand(
+      suite.hash,
+      prk: prk,
+      info: utf8.encode('$label|${suite.id}'),
+      length: 32,
+    );
     return (
       payloadKey: await expand('okb1 payload key'),
       commitment: await expand('okb1 key commitment'),
@@ -252,14 +441,21 @@ class OkbCodec {
       if (password.isEmpty) throw ArgumentError('empty password');
       final salt = rnd.bytes(16);
       final kek = await _passwordKek(password, salt, kdf);
-      slots.add(await _wrap(suite, 'password', cek, kek, fileSalt, rnd.bytes(12),
-          {'salt': base64.encode(salt), 'kdf': kdf.toJson()}));
+      slots.add(
+        await _wrap(suite, 'password', cek, kek, fileSalt, rnd.bytes(12), {
+          'salt': base64.encode(salt),
+          'kdf': kdf.toJson(),
+        }),
+      );
     }
     if (recoveryKey != null) {
       final salt = rnd.bytes(32);
       final kek = await _recoveryKek(suite, recoveryKey, salt);
-      slots.add(await _wrap(suite, 'recovery', cek, kek, fileSalt, rnd.bytes(12),
-          {'salt': base64.encode(salt)}));
+      slots.add(
+        await _wrap(suite, 'recovery', cek, kek, fileSalt, rnd.bytes(12), {
+          'salt': base64.encode(salt),
+        }),
+      );
     }
     return slots;
   }
@@ -279,7 +475,12 @@ class OkbCodec {
     }
     if (password.isEmpty) throw const WrongSecret('empty password');
     for (final (s, k, salt) in params) {
-      final cek = await _unwrap(f, 'password', s, await _passwordKek(password, salt, k));
+      final cek = await _unwrap(
+        f,
+        'password',
+        s,
+        await _passwordKek(password, salt, k),
+      );
       if (cek != null) return cek;
     }
     throw const WrongSecret();
@@ -298,10 +499,22 @@ class OkbCodec {
     throw const WrongSecret();
   }
 
-  Future<Map<String, Object?>> _wrap(OkbSuite suite, String kind, List<int> cek,
-      List<int> kek, List<int> fileSalt, List<int> nonce, Map<String, Object?> fields) async {
-    final wrapped = await provider.aeadSeal(suite.aead,
-        key: kek, nonce: nonce, plaintext: cek, aad: _slotAad(kind, fileSalt));
+  Future<Map<String, Object?>> _wrap(
+    OkbSuite suite,
+    String kind,
+    List<int> cek,
+    List<int> kek,
+    List<int> fileSalt,
+    List<int> nonce,
+    Map<String, Object?> fields,
+  ) async {
+    final wrapped = await provider.aeadSeal(
+      suite.aead,
+      key: kek,
+      nonce: nonce,
+      plaintext: cek,
+      aad: _slotAad(kind, fileSalt),
+    );
     return {
       'kind': kind,
       ...fields,
@@ -313,14 +526,20 @@ class OkbCodec {
   /// Returns the CEK, or null if this slot does not open with [kek].
   /// A CEK that opens but fails the commitment is [Corrupted].
   Future<Uint8List?> _unwrap(
-      OkbFile f, String kind, Map<String, Object?> slot, List<int> kek) async {
+    OkbFile f,
+    String kind,
+    Map<String, Object?> slot,
+    List<int> kek,
+  ) async {
     final Uint8List cek;
     try {
-      cek = await provider.aeadOpen(f.suite.aead,
-          key: kek,
-          nonce: _b64(slot['nonce'], 12),
-          sealed: _b64(slot['wrapped'], 48),
-          aad: _slotAad(kind, f.header.salt));
+      cek = await provider.aeadOpen(
+        f.suite.aead,
+        key: kek,
+        nonce: _b64(slot['nonce'], 12),
+        sealed: _b64(slot['wrapped'], 48),
+        aad: _slotAad(kind, f.header.salt),
+      );
     } on AeadAuthFailed {
       return null;
     }
@@ -331,58 +550,86 @@ class OkbCodec {
     return cek;
   }
 
-  Future<Map<String, Uint8List>> _decrypt(OkbFile f, Uint8List cek) async {
+  Future<void> _decryptTo(
+    OkbFile f,
+    OkbSource source,
+    Uint8List cek,
+    OkbEntrySink sink, {
+    OkbProgress? onProgress,
+    OkbCancelToken? cancel,
+  }) async {
     final keys = await _schedule(f.suite, cek, f.header.salt);
     final headerHash = await provider.hash(f.suite.hash, f.header.raw);
-    final bytes = f.bytes;
-    final bd = ByteData.sublistView(bytes);
     final cs = f.header.chunkSize;
-    var p = f.chunksAt, index = 0;
+    final parser = FilesV1Parser(sink);
+    final payloadBytes = f.length - f.chunksAt;
+    var p = f.chunksAt, index = 0, done = 0;
     var sawLast = false;
-    final payload = BytesBuilder(copy: false);
-    while (p < bytes.length) {
-      if (p + 4 > bytes.length) throw const Corrupted('truncated chunk');
-      final len = bd.getUint32(p);
+    while (p < f.length) {
+      cancel?.check();
+      if (p + 4 > f.length) throw const Corrupted('truncated chunk');
+      final len = ByteData.sublistView(await source.read(p, 4)).getUint32(0);
       p += 4;
-      if (len < 16 || len > cs + 16 || p + len > bytes.length) {
+      if (len < 16 || len > cs + 16 || p + len > f.length) {
         throw const Corrupted('bad chunk length');
       }
-      final last = p + len == bytes.length;
+      final last = p + len == f.length;
       if (!last && len != cs + 16) {
         throw const Corrupted('short chunk before the end');
       }
+      final Uint8List plain;
       try {
-        payload.add(await provider.aeadOpen(f.suite.aead,
-            key: keys.payloadKey,
-            nonce: _nonce(index),
-            sealed: Uint8List.sublistView(bytes, p, p + len),
-            aad: _aad(headerHash, index, last)));
+        plain = await provider.aeadOpen(
+          f.suite.aead,
+          key: keys.payloadKey,
+          nonce: _nonce(index),
+          sealed: await source.read(p, len),
+          aad: _aad(headerHash, index, last),
+        );
       } on AeadAuthFailed {
         throw Corrupted('chunk $index failed authentication');
       }
+      await parser.add(plain);
       p += len;
+      done += 4 + len;
       sawLast = last;
       index++;
+      onProgress?.call(done, payloadBytes);
     }
     if (!sawLast) throw const Corrupted('no chunks');
-    return decodeFiles(payload.takeBytes());
+    parser.close();
+    await sink.finish();
   }
 
-  Future<Uint8List> _passwordKek(String password, List<int> salt, KdfParams k) =>
-      provider.argon2id(
-        password: utf8.encode(unorm.nfc(password)),
-        salt: salt,
-        memoryKiB: k.memoryKiB,
-        iterations: k.iterations,
-        parallelism: k.parallelism,
-        length: 32,
-      );
+  Future<Uint8List> _passwordKek(
+    String password,
+    List<int> salt,
+    KdfParams k,
+  ) => provider.argon2id(
+    password: utf8.encode(unorm.nfc(password)),
+    salt: salt,
+    memoryKiB: k.memoryKiB,
+    iterations: k.iterations,
+    parallelism: k.parallelism,
+    length: 32,
+  );
 
   Future<Uint8List> _recoveryKek(
-      OkbSuite suite, RecoveryKey key, List<int> salt) async {
-    final prk = await provider.hkdfExtract(suite.hash, salt: salt, ikm: key.bytes);
-    return provider.hkdfExpand(suite.hash,
-        prk: prk, info: utf8.encode('okb1 recovery kek'), length: 32);
+    OkbSuite suite,
+    RecoveryKey key,
+    List<int> salt,
+  ) async {
+    final prk = await provider.hkdfExtract(
+      suite.hash,
+      salt: salt,
+      ikm: key.bytes,
+    );
+    return provider.hkdfExpand(
+      suite.hash,
+      prk: prk,
+      info: utf8.encode('okb1 recovery kek'),
+      length: 32,
+    );
   }
 
   static void _addKeys(BytesBuilder out, List<Map<String, Object?>> slots) {
@@ -392,13 +639,18 @@ class OkbCodec {
       ..add(kb);
   }
 
-  static List<int> _slotAad(String kind, List<int> fileSalt) =>
-      [...utf8.encode('okb1 cek|$kind'), ...fileSalt];
+  static List<int> _slotAad(String kind, List<int> fileSalt) => [
+    ...utf8.encode('okb1 cek|$kind'),
+    ...fileSalt,
+  ];
 
   static List<int> _nonce(int i) => [0, 0, 0, 0, ..._u64(i)];
 
-  static List<int> _aad(List<int> headerHash, int index, bool last) =>
-      [...headerHash, ..._u64(index), last ? 1 : 0];
+  static List<int> _aad(List<int> headerHash, int index, bool last) => [
+    ...headerHash,
+    ..._u64(index),
+    last ? 1 : 0,
+  ];
 
   static Uint8List _b64(Object? v, int len) {
     if (OkbHeader.b64Length(v) != len) {
@@ -418,8 +670,9 @@ class OkbCodec {
 }
 
 Uint8List _u32(int v) => (ByteData(4)..setUint32(0, v)).buffer.asUint8List();
-Uint8List _u64(int v) => (ByteData(8)
-      ..setUint32(0, v ~/ 0x100000000)
-      ..setUint32(4, v % 0x100000000))
-    .buffer
-    .asUint8List();
+Uint8List _u64(int v) =>
+    (ByteData(8)
+          ..setUint32(0, v ~/ 0x100000000)
+          ..setUint32(4, v % 0x100000000))
+        .buffer
+        .asUint8List();

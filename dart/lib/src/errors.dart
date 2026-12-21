@@ -56,3 +56,19 @@ class Corrupted extends OkbException {
   @override
   String get code => 'Corrupted';
 }
+
+/// Writer side, not in the file format: a source file did not yield the
+/// length declared before the backup started (decision D15, S4). Nothing
+/// incomplete is kept; the app may try again later.
+class SourceChanged extends OkbException {
+  const SourceChanged(super.message);
+  @override
+  String get code => 'SourceChanged';
+}
+
+/// The app cancelled a backup or restore (decision D15, S7).
+class Cancelled extends OkbException {
+  const Cancelled([super.message = 'cancelled']);
+  @override
+  String get code => 'Cancelled';
+}

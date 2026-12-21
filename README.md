@@ -25,7 +25,7 @@ Milestone 1 (format specification, test vectors, Dart core) in progress since
 | Crypto library survey | [docs/LIBRARIES.md](docs/LIBRARIES.md) | written |
 | Security watch and its record | [docs/SECURITY-WATCH.md](docs/SECURITY-WATCH.md) | ongoing |
 | Streaming design (decided, D15) | [docs/STREAMING.md](docs/STREAMING.md) | in progress |
-| Dart core with two crypto providers | [dart/](dart/) | 122 tests pass |
+| Dart core with two crypto providers, streaming | [dart/](dart/) | 137 tests pass |
 | Format test vectors (26 files) | [vectors/okb1.json](vectors/okb1.json) | generated, reproducible |
 | Primitive known-answer tests | [vectors/primitives.json](vectors/primitives.json) | RFC/NIST + OpenSSL + reference Argon2 |
 | Independent verifier (Python) | [python/](python/) | agrees on all 29 checks |
