@@ -1,6 +1,6 @@
 # ownkey-backup format, version 1 (OKB1)
 
-Status: **draft 0.2** · 2026-12-17 · Licence of this document: CC-BY-4.0
+Status: **draft 0.3** · 2026-12-21 · Licence of this document: CC-BY-4.0
 
 This document describes an encrypted backup file for mobile apps. The user's
 data is encrypted with a random content key; the content key is wrapped by one
@@ -16,6 +16,10 @@ out of the authenticated header so a password can be changed without
 re-encrypting the content; SHA-512 family instead of SHA-256; 256-bit recovery
 key; 64-bit chunk counter; format bounds separated from reader limits; two new
 error classes.
+
+Changes from draft 0.2 (no change to the file format): how a streaming
+writer knows the last chunk and how a streaming reader of a source without a
+known length finds it (§8).
 
 ## 1. Goals and non-goals
 
@@ -222,6 +226,14 @@ chunk_i     = AEAD-Seal(key = payload_key, nonce = nonce_i,
 - A streaming reader MUST NOT treat plaintext as final before that chunk's tag
   is verified, and MUST treat the backup as incomplete until it has verified a
   chunk with `last = 1` at the end of the file.
+- A writer knows the total payload length before it starts (`files-v1`
+  declares every entry's length; §9), so it knows which chunk is the last
+  one without look-ahead. If the payload length is an exact multiple of
+  `chunkSize`, the last chunk is a full one; no empty chunk follows it.
+- A reader decides that a chunk is the last one when it ends exactly at the
+  end of the file. A reader of a stream whose length is not known in advance
+  MUST read ahead far enough to see whether more data follows (at most the
+  4-byte length field of a next chunk) before it opens a chunk as `last`.
 
 ## 9. Payload `files-v1`
 

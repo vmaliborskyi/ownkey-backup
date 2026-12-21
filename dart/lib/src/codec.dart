@@ -103,7 +103,7 @@ class OkbCodec {
   /// chunks, whatever the backup size (decision D15, S1). Reports progress in
   /// payload bytes and stops with [Cancelled] or [SourceChanged]; the caller
   /// discards what was written (the file sinks do that themselves, S5).
-  Future<void> encryptTo(
+  Future<OkbWritten> encryptTo(
     OkbSink sink, {
     required List<OkbEntry> entries,
     required String app,
@@ -220,6 +220,36 @@ class OkbCodec {
     }
     if (fill > 0 || index == 0) await seal(true);
     await sink.close();
+    final payloadKey = keys.payloadKey;
+    return OkbWritten._(total, (
+      OkbSource written, {
+      OkbCancelToken? cancel,
+    }) async {
+      try {
+        final f = await open(written);
+        if (!_constantTimeEquals(f.header.raw, headerBytes)) {
+          throw const Corrupted('written header differs');
+        }
+        final counter = _CountingEntrySink();
+        await _scan(
+          f,
+          written,
+          payloadKey,
+          headerHash,
+          FilesV1Parser(counter),
+          cancel: cancel,
+        );
+        if (counter.bytes != total) {
+          throw const Corrupted('written payload differs');
+        }
+      } on Cancelled {
+        rethrow;
+      } on OkbException catch (e) {
+        // From the writer's side any failure of the read-back means the
+        // storage did not keep what was written.
+        throw Corrupted('written copy failed the check: ${e.message}');
+      }
+    });
   }
 
   /// Changes secrets without re-encrypting the content (SPEC.md §12).
@@ -370,13 +400,16 @@ class OkbCodec {
   /// Streams the entries of [source] into [sink] with memory bounded by
   /// about one chunk (decision D15, S1). [OkbEntrySink.finish] is called only
   /// after the last chunk is verified; until then the app keeps its data
-  /// untouched (S3).
+  /// untouched (S3). With [verifyFirst] every chunk is verified in a first
+  /// pass before anything reaches [sink] (the two-pass mode of S3, for when
+  /// there is no space to stage); progress then runs over both passes.
   Future<void> decryptToWithPassword(
     OkbSource source,
     String password,
     OkbEntrySink sink, {
     OkbProgress? onProgress,
     OkbCancelToken? cancel,
+    bool verifyFirst = false,
   }) async {
     final f = await open(source);
     await _decryptTo(
@@ -386,6 +419,7 @@ class OkbCodec {
       sink,
       onProgress: onProgress,
       cancel: cancel,
+      verifyFirst: verifyFirst,
     );
   }
 
@@ -395,6 +429,7 @@ class OkbCodec {
     OkbEntrySink sink, {
     OkbProgress? onProgress,
     OkbCancelToken? cancel,
+    bool verifyFirst = false,
   }) async {
     final f = await open(source);
     await _decryptTo(
@@ -404,6 +439,7 @@ class OkbCodec {
       sink,
       onProgress: onProgress,
       cancel: cancel,
+      verifyFirst: verifyFirst,
     );
   }
 
@@ -557,13 +593,55 @@ class OkbCodec {
     OkbEntrySink sink, {
     OkbProgress? onProgress,
     OkbCancelToken? cancel,
+    bool verifyFirst = false,
   }) async {
     final keys = await _schedule(f.suite, cek, f.header.salt);
     final headerHash = await provider.hash(f.suite.hash, f.header.raw);
+    final passes = verifyFirst ? 2 : 1;
+    final size = f.length - f.chunksAt;
+    if (verifyFirst) {
+      await _scan(
+        f,
+        source,
+        keys.payloadKey,
+        headerHash,
+        FilesV1Parser(_CountingEntrySink()),
+        onProgress: onProgress == null
+            ? null
+            : (d, _) => onProgress(d, passes * size),
+        cancel: cancel,
+      );
+    }
+    final base = verifyFirst ? size : 0;
+    await _scan(
+      f,
+      source,
+      keys.payloadKey,
+      headerHash,
+      FilesV1Parser(sink),
+      onProgress: onProgress == null
+          ? null
+          : (d, _) => onProgress(base + d, passes * size),
+      cancel: cancel,
+    );
+    await sink.finish();
+  }
+
+  /// Reads every chunk in order, verifies its tag and passes the plaintext
+  /// to [parser]; checks that the file ends with the `last` chunk and that
+  /// the payload ends between entries.
+  Future<void> _scan(
+    OkbFile f,
+    OkbSource source,
+    Uint8List payloadKey,
+    Uint8List headerHash,
+    FilesV1Parser parser, {
+    OkbProgress? onProgress,
+    OkbCancelToken? cancel,
+  }) async {
     final cs = f.header.chunkSize;
-    final parser = FilesV1Parser(sink);
-    final payloadBytes = f.length - f.chunksAt;
-    var p = f.chunksAt, index = 0, done = 0;
+    final size = f.length - f.chunksAt;
+    var p = f.chunksAt, index = 0;
     var sawLast = false;
     while (p < f.length) {
       cancel?.check();
@@ -581,7 +659,7 @@ class OkbCodec {
       try {
         plain = await provider.aeadOpen(
           f.suite.aead,
-          key: keys.payloadKey,
+          key: payloadKey,
           nonce: _nonce(index),
           sealed: await source.read(p, len),
           aad: _aad(headerHash, index, last),
@@ -591,14 +669,12 @@ class OkbCodec {
       }
       await parser.add(plain);
       p += len;
-      done += 4 + len;
       sawLast = last;
       index++;
-      onProgress?.call(done, payloadBytes);
+      onProgress?.call(p - f.chunksAt, size);
     }
     if (!sawLast) throw const Corrupted('no chunks');
     parser.close();
-    await sink.finish();
   }
 
   Future<Uint8List> _passwordKek(
@@ -667,6 +743,33 @@ class OkbCodec {
     }
     return d == 0;
   }
+}
+
+/// Result of [OkbCodec.encryptTo]: the payload length and a check that
+/// reads a written copy back and verifies every chunk with the content key
+/// of this backup, without asking the app for a secret again (D15, S6).
+class OkbWritten {
+  OkbWritten._(this.payloadLength, this._verify);
+
+  final int payloadLength;
+  final Future<void> Function(OkbSource, {OkbCancelToken? cancel}) _verify;
+
+  /// [Corrupted] if [written] is not exactly the backup that was written.
+  Future<void> verify(OkbSource written, {OkbCancelToken? cancel}) =>
+      _verify(written, cancel: cancel);
+}
+
+class _CountingEntrySink implements OkbEntrySink {
+  int bytes = 0;
+  @override
+  Future<void> beginEntry(String name, int length) async =>
+      bytes += 2 + utf8.encode(name).length + 8;
+  @override
+  Future<void> addData(Uint8List data) async => bytes += data.length;
+  @override
+  Future<void> endEntry() async {}
+  @override
+  Future<void> finish() async {}
 }
 
 Uint8List _u32(int v) => (ByteData(4)..setUint32(0, v)).buffer.asUint8List();

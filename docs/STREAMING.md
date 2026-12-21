@@ -1,8 +1,7 @@
 # Streaming design note — ownkey-backup (milestone 1, week 2)
 
-Status: **decided 2026-12-21 (D15)** — all recommendations adopted as the
-working frame, to be revisited with the measurements and tests of weeks 3–4.
-Implementation: weeks 2–3 (plan).
+Status: **decided 2026-12-21 (D15)**, week-2 implementation done the same
+day (section 7). Measurements, large vectors and fuzzing: weeks 3–4 (plan).
 
 ## 1. Why
 
@@ -203,4 +202,9 @@ not to the file format.
 | Date | Done | Where |
 |---|---|---|
 | 2026-12-21 | Streaming core: `encryptTo` (entries read as streams, one chunk buffer, `SourceChanged`, progress, cancel), `open` (reads only header and key slots), `decryptToWith…` (one chunk at a time, incremental `files-v1` parser, `finish` only after the last chunk), `rewrapTo` (chunks copied without decrypting). The in-memory API is now a wrapper over it (S8). The 26 published vectors regenerate byte for byte; 137 Dart tests pass, the Python verifier agrees 29/29. | `dart/lib/src/stream.dart`, `payload_stream.dart`, `codec.dart`, `test/stream_test.dart` |
-| next | File sink with `.partial` → fsync → rename, read-back check, cleanup (S5, S6); restore into a staging directory and the two-pass fallback (S3); background isolate (S7). | — |
+| 2026-12-21 | Files and background work in `package:ownkey_backup/io.dart`: `writeBackupFile` / `rewrapBackupFile` write `name.okb.partial`, flush it to the device (fsync), read it back and verify every chunk with the content key (`OkbWritten.verify`; for a rewrap, header and chunk area compared byte for byte), then rename over `name.okb`; any error or cancel deletes the partial file (S5, S6). `cleanupPartials` removes only `*.okb.partial`. `restoreBackupFile` in staging mode (directory created, deleted again on any error or cancel) or two-pass mode (`verifyFirst`: nothing is written before every chunk is verified); `restoreModeFor` chooses by free space (S3). `OkbDirectorySink` re-checks every path stays inside its root. `runInBackground` runs a task in an isolate with progress and cancel across isolates (S7). SPEC draft 0.3: the two clarifications of §6 above. | `dart/lib/io.dart`, `test/io_test.dart`, `test/fixtures/kill_writer.dart`, `spec/SPEC.md` |
+| 2026-12-21 | Tests: 156 pass (19 new for files): a storage fault that flips one byte of a chunk or of the header is caught by the read-back check and the old copy stays; a source that shrinks mid-way and a cancel keep the old copy; a damaged backup leaves no staging directory, and in two-pass mode writes nothing at all; paths that try to leave the restore directory are refused; backup and restore in a background isolate with progress, and a cancel from the app stops the isolate and removes the partial file. Kill test: 40 runs of a separate writer process killed with SIGKILL at random moments (27 killed mid-write, 13 completed): after every run the destination decrypted completely and was either the previous copy or the new one. | — |
+
+Known limit (S5): Dart cannot flush a directory, so after a power cut right
+after the rename some file systems may still show the previous file. It is
+complete, never a mix, because the new data was flushed before the rename.

@@ -22,7 +22,7 @@ are not squeezed.
 | Week | Dates | Work |
 |---|---|---|
 | 1 | 2026-12-17 – 12-21 | Spec drafts 0.1–0.2, threat model, library survey, Dart core with two crypto providers, test vectors, independent Python verifier, CI. Done. |
-| 2 | 2026-12-22 – 12-28 | Design note for streaming (memory bounds, chunk size, interrupted writes, atomic replacement) — decisions by the lead first, then code and tests. |
+| 2 | 2026-12-22 – 12-28 | Design note for streaming (memory bounds, chunk size, interrupted writes, atomic replacement) — decisions by the lead first, then code and tests. Done 2026-12-21 (D15, `docs/STREAMING.md` §7). |
 | 3 | 2026-12-29 – 2027-01-04 | Vectors for large multi-chunk backups; streaming reader in the Python verifier; memory and speed measurements. |
 | 4 | 2027-01-05 – 01-11 | Fuzz testing of the header, slot and payload parsers; comparison with related formats (age, Tink, restic, ARCHYBK1). |
 | 5 | 2027-01-12 – 01-18 | API documentation, example, CHANGELOG, `dart pub publish --dry-run`; Argon2id timing on a real phone; decision on spec 1.0-rc; `docs/MILESTONE-1.md`. |

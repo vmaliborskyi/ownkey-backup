@@ -117,8 +117,26 @@ typedef OkbProgress = void Function(int done, int total);
 /// Lets the app stop a running backup or restore (decision D15, S7).
 class OkbCancelToken {
   bool _cancelled = false;
+  final _listeners = <void Function()>[];
   bool get isCancelled => _cancelled;
-  void cancel() => _cancelled = true;
+
+  void cancel() {
+    if (_cancelled) return;
+    _cancelled = true;
+    for (final f in List.of(_listeners)) {
+      f();
+    }
+  }
+
+  /// Called once when [cancel] is called (used to reach a background
+  /// isolate).
+  void onCancel(void Function() listener) {
+    if (_cancelled) {
+      listener();
+    } else {
+      _listeners.add(listener);
+    }
+  }
 
   void check() {
     if (_cancelled) throw const Cancelled();

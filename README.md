@@ -20,12 +20,12 @@ Milestone 1 (format specification, test vectors, Dart core) in progress since
 
 | Part | Where | State |
 |---|---|---|
-| Format specification, draft 0.2 | [spec/SPEC.md](spec/SPEC.md) | written |
+| Format specification, draft 0.3 | [spec/SPEC.md](spec/SPEC.md) | written |
 | Threat model and forecast | [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md) | written |
 | Crypto library survey | [docs/LIBRARIES.md](docs/LIBRARIES.md) | written |
 | Security watch and its record | [docs/SECURITY-WATCH.md](docs/SECURITY-WATCH.md) | ongoing |
-| Streaming design (decided, D15) | [docs/STREAMING.md](docs/STREAMING.md) | in progress |
-| Dart core with two crypto providers, streaming | [dart/](dart/) | 137 tests pass |
+| Streaming design (decided, D15) | [docs/STREAMING.md](docs/STREAMING.md) | week 2 done |
+| Dart core with two crypto providers, streaming, safe files | [dart/](dart/) | 156 tests pass |
 | Format test vectors (26 files) | [vectors/okb1.json](vectors/okb1.json) | generated, reproducible |
 | Primitive known-answer tests | [vectors/primitives.json](vectors/primitives.json) | RFC/NIST + OpenSSL + reference Argon2 |
 | Independent verifier (Python) | [python/](python/) | agrees on all 29 checks |
