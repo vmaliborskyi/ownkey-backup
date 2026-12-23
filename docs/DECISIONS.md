@@ -297,3 +297,23 @@ files or the commit messages being published. The Friday check at 15:03 runs
 the tests and a dry run and can block the publication with a stop file. Each
 repository has its own deploy key with write access to that repository only.
 This replaces the manual push of D6; the schedule of D6 stays.
+
+## D17 · 2026-12-23 · Castellum is the provider; the old library is removed
+
+**Lead:** "Let's move everything to our library and try to minimise the holes
+we may have going forward."
+
+**Done:** `CastellumProvider` is the package's provider and default
+(`OkbCodec()`); the package now depends only on `castellum` and `unorm_dart`.
+`PointyCastleProvider` and the `pointycastle` dependency are removed (D13: an
+unmaintained library is replaced). `CryptographyProvider` moves to the tests
+(`dart/test/support/`, `cryptography` is a dev dependency): every test runs on
+both providers and each reads the other's files, so two unrelated code bases
+still have to agree. The Python verifier (OpenSSL, reference Argon2) stays the
+outside check. Minimum Dart SDK 3.13, as Castellum's.
+
+**Checked:** 156 Dart tests on both providers (cross-reading included);
+`vectors/primitives.json` and `vectors/okb1.json` pass on Castellum;
+regenerating the vectors gives the same file byte for byte (SHA-256
+deed64fd…ac0a); Python verifier 29/29; OSV on `dart/pubspec.lock`: no issues.
+

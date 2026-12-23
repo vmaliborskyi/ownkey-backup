@@ -4,7 +4,7 @@ import 'dart:typed_data';
 
 import 'package:unorm_dart/unorm_dart.dart' as unorm;
 
-import 'crypto/cryptography_provider.dart';
+import 'crypto/castellum_provider.dart';
 import 'crypto/provider.dart';
 import 'errors.dart';
 import 'header.dart';
@@ -53,7 +53,7 @@ class OkbFile {
 /// then recovery): salt (16 or 32), nonce (12).
 class OkbCodec {
   const OkbCodec({
-    this.provider = const CryptographyProvider(),
+    this.provider = const CastellumProvider(),
     this.limits = OkbLimits.phone,
   });
 

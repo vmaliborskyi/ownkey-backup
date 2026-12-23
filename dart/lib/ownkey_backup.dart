@@ -2,8 +2,7 @@
 library;
 
 export 'src/codec.dart';
-export 'src/crypto/cryptography_provider.dart';
-export 'src/crypto/pointycastle_provider.dart';
+export 'src/crypto/castellum_provider.dart';
 export 'src/crypto/provider.dart';
 export 'src/errors.dart';
 export 'src/header.dart' show OkbHeader;

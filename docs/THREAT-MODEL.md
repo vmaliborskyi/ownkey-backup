@@ -74,9 +74,10 @@ Three layers, each replaceable on its own:
    and a status. Deprecating or adding a suite is a table change.
 3. **Crypto provider** (`dart/lib/src/crypto/provider.dart`) — the only code
    that touches a crypto library. It offers AEAD seal/open, hash, HKDF,
-   Argon2id. Two providers exist today:
-   - `CryptographyProvider` — `package:cryptography`;
-   - `PointyCastleProvider` — `package:pointycastle`, an unrelated code base.
+   Argon2id. Providers today (D17):
+   - `CastellumProvider` — Castellum, our own library, used by the package;
+   - `CryptographyProvider` — `package:cryptography`, an unrelated code base,
+     in the tests only, to cross-read everything Castellum writes.
 
    A native provider (libsodium, OpenSSL, platform APIs) can be added the same
    way for speed.

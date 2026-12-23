@@ -48,8 +48,10 @@ happens:
 3. **Library survey.** We compared the crypto packages available for Dart and
    Flutter today — maturity, maintenance, coverage, speed — including the
    post-quantum ones: [docs/LIBRARIES.md](docs/LIBRARIES.md).
-4. **Replaceable libraries.** All cryptography goes through one interface. Two
-   unrelated libraries implement it, and every implementation must pass the
+4. **Replaceable libraries.** All cryptography goes through one interface. The
+   library uses Castellum, our own cryptography library for Dart; in the tests
+   an unrelated second library (`package:cryptography`) implements the same
+   interface and cross-reads every file, and every implementation must pass the
    same published test vectors before it is used. On its first run this check
    found a security defect in one of the libraries, which is being reported
    privately to its maintainers.

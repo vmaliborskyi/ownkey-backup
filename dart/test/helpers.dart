@@ -3,7 +3,12 @@ import 'dart:typed_data';
 
 import 'package:ownkey_backup/ownkey_backup.dart';
 
-const providers = <CryptoProvider>[CryptographyProvider(), PointyCastleProvider()];
+import 'support/cryptography_provider.dart';
+
+/// Castellum (the library's provider) and package:cryptography (an independent
+/// code base, test only): every test runs on both and they cross-read each
+/// other's files (D17).
+const providers = <CryptoProvider>[CastellumProvider(), CryptographyProvider()];
 
 const fastKdf = KdfParams(memoryKiB: 256, iterations: 1, parallelism: 1);
 

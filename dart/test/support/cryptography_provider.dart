@@ -2,9 +2,11 @@ import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
 
-import 'provider.dart';
+import 'package:ownkey_backup/ownkey_backup.dart';
 
-/// Provider backed by `package:cryptography` (dint.dev).
+/// Test-only provider backed by `package:cryptography` (dint.dev): an
+/// independent code base used to cross-read every vector and every file made
+/// by [CastellumProvider] (D17). Not part of the library.
 class CryptographyProvider implements CryptoProvider {
   const CryptographyProvider();
 

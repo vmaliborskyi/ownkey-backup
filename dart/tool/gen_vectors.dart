@@ -8,6 +8,7 @@ import 'dart:typed_data';
 import 'package:ownkey_backup/ownkey_backup.dart';
 
 import '../test/helpers.dart';
+import '../test/support/cryptography_provider.dart';
 
 class FixedRandom implements OkbRandom {
   FixedRandom(this.seed);

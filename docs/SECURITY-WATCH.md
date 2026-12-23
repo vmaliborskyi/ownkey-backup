@@ -14,7 +14,7 @@ of what the watch has changed in this project.
 | Standards and government guidance | NIST (FIPS 203/204/205, IR 8547, SP 800 series), NSA (CNSA 2.0 and advisories), BSI, ANSSI, UK NCSC, IETF CFRG and the CFRG/LAMPS drafts for hybrid KEMs |
 | Research | IACR ePrint and preprint servers, conference papers, statements by cryptographers' groups; public results on lattices, elliptic-curve discrete logarithms, password hashing and AEAD misuse |
 | Quantum progress | resource estimates, hardware announcements, expert surveys |
-| Vulnerabilities | CVE/NVD, GitHub Security Advisories and OSV for every library the module and its verifier depend on (`cryptography`, `pointycastle`, `unorm_dart` for Dart; `cryptography` and `argon2-cffi` for Python), and for the wider family of crypto libraries we may switch to |
+| Vulnerabilities | CVE/NVD, GitHub Security Advisories and OSV for every library the module and its verifier depend on (`castellum` and `unorm_dart` for the Dart package, `cryptography` in its tests; `cryptography` and `argon2-cffi` for Python), and for the wider family of crypto libraries we may switch to |
 | Platforms | Dart and Flutter releases, Android and iOS key storage, browser and OS decisions that change which algorithms are trusted |
 
 ## How it works

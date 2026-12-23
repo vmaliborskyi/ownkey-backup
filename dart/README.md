@@ -3,7 +3,7 @@
 Reference implementation of OKB1 ([spec draft 0.3](../spec/SPEC.md)).
 
 ```dart
-const codec = OkbCodec(); // default provider: package:cryptography
+const codec = OkbCodec(); // provider: Castellum (pub.dev/packages/castellum)
 final key = RecoveryKey.generate();          // show key.format() to the user once
 final file = await codec.encrypt(
   files: {'data.json': bytes},
@@ -15,8 +15,9 @@ final files = await codec.decryptWithPassword(file, password);
 final changed = await codec.rewrap(file, recoveryKey: key, newPassword: 'new');
 ```
 
-Another crypto library: `OkbCodec(provider: const PointyCastleProvider())`,
-or any class implementing `CryptoProvider` that passes the tests below.
+Another crypto library: any class implementing `CryptoProvider` that passes the
+tests below. The tests run every case on Castellum and on `package:cryptography`
+(an independent code base, test only), and each reads the other's files.
 
 Errors are `OkbException` subclasses: `NotABackup`, `TooNew`,
 `UnsupportedAlgorithm`, `BadParameters`, `ExceedsLimits`, `WrongSecret`,

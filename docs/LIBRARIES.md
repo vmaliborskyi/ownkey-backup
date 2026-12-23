@@ -14,9 +14,10 @@ hybrid recipient slots.
 
 | Package | Version (date) | Publisher | Downloads/30 d | Kind | Covers | Our assessment |
 |---|---|---|---|---|---|---|
-| `cryptography` | 2.9.0 (2025-11-21) | dint.dev | 1 694 416 | pure Dart | AES-GCM, ChaCha20-Poly1305, SHA-512, HMAC, HKDF, Argon2id | **Provider 1 (default).** Widely used, complete for v1. |
+| `castellum` | 1.0.0-dev.0 (2026-12-23) | quietapps.app | new | pure Dart, no dependencies | AES-GCM, ChaCha20-Poly1305, SHA-512, HMAC, HKDF, Argon2id (and the post-quantum algorithms) | **The library's provider (D14, D17).** Our own code, constant time, NIST/RFC/Wycheproof vectors on VM, dart2js and wasm. |
+| `cryptography` | 2.9.0 (2025-11-21) | dint.dev | 1 694 416 | pure Dart | AES-GCM, ChaCha20-Poly1305, SHA-512, HMAC, HKDF, Argon2id | **Test-only cross-check (D17)** (was provider 1). Independent code base. |
 | `cryptography_flutter` | 2.3.4 (2025-11-21) | dint.dev | 110 243 | platform APIs | hardware-backed AES-GCM/ChaCha on Android/iOS/macOS | Later speed-up for provider 1. |
-| `pointycastle` | 4.0.0 (2025-02-19) | bouncycastle.org | 5 043 976 | pure Dart | AES-GCM, ChaCha20-Poly1305, SHA-512, HMAC, Argon2 | **Provider 2 — to be replaced (D13).** Independent code base; used to cross-check provider 1. Security defect found and reported privately (below). Not maintained: on 2026-11-21 Bouncy Castle, which hosts the repository, announced that the maintainers appear to have abandoned the project; no release since 4.0.0. |
+| `pointycastle` | 4.0.0 (2025-02-19) | bouncycastle.org | 5 043 976 | pure Dart | AES-GCM, ChaCha20-Poly1305, SHA-512, HMAC, Argon2 | **Removed (D17)** (was provider 2, replaced as D13 required). Independent code base; used to cross-check provider 1. Security defect found and reported privately (below). Not maintained: on 2026-11-21 Bouncy Castle, which hosts the repository, announced that the maintainers appear to have abandoned the project; no release since 4.0.0. |
 | `webcrypto` | 0.6.4 (2026-12-10) | google.dev | 67 957 | BoringSSL (native) / WebCrypto (web) | AES-GCM, SHA-512, HMAC, HKDF | Candidate for a native provider; no Argon2id and no ChaCha20-Poly1305, so it would be combined with another source for those. |
 | `sodium` / `sodium_libs` | 4.1.5+1 (2026-11-24) / 4.0.1 (2026-07-11) | skycoder42.de | 25 354 / 6 405 | libsodium (FFI) | ChaCha20-Poly1305, Argon2id, SHA-512; AES-GCM only with hardware AES | Candidate native provider for fast Argon2id. |
 | `hashlib` | 4.2.3 (2026-12-15) | bitanon.dev | 70 559 | pure Dart | hashes, HMAC, Argon2 | No AEAD; possible alternative source of Argon2id. |
@@ -85,6 +86,10 @@ plus published vectors shows it.
   and `webcrypto` (Google, BoringSSL, since 2020). Neither is new, both are
   under active development, and neither shares code with `cryptography`.
   `pointycastle` stays only until its replacement passes the same gate.
+- 2026-12-23 (D17): the package uses Castellum, our own library, as its only
+  provider; `pointycastle` is removed; `cryptography` stays in the tests only,
+  as an unrelated code base that cross-reads every file. The Python verifier
+  stays the outside check.
 
 ## How maintenance is checked (D13)
 
