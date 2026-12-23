@@ -234,7 +234,7 @@ replaced; candidates are listed in `docs/LIBRARIES.md`. Our own report, sent
 privately on 2026-12-17, has had no reply, and the hosting organisation's
 notice of 2026-11-21 explains why.
 
-## D14 · 2026-12-21 · Second provider: a library we maintain ourselves
+## D14 · 2026-12-21 · Second provider: Castellum, our own library
 
 **Lead:** "If we write the library ourselves, we also test and check it, so we
 can trust it. We will publish it openly; people will use it, test it and find
@@ -242,13 +242,18 @@ bugs, and we will fix them. We do this and give others access so that the
 library is safe."
 
 **Done:** the second provider will be built on a cryptographic library we
-maintain ourselves (named here once it is published; tested on Wycheproof
-vectors and on all platforms), instead of libsodium/webcrypto
+maintain ourselves (tested on Wycheproof vectors and on all platforms),
+instead of libsodium/webcrypto
 as considered in D13. It is admitted through the same gate as every provider
 (published vectors, forged-tag and modified-ciphertext cases, cross-reading
 with provider 1). The Python verifier (OpenSSL, reference Argon2) stays the
 outside, independent check. The week-2 streaming work does not depend on the
 provider and goes ahead as planned.
+
+**Update 2026-12-23.** The library is Castellum
+(https://github.com/vmaliborskyi/castellum, https://pub.dev/packages/castellum,
+MIT), published on 2026-12-23. **Lead:** "This library is written from
+scratch. It is entirely ours, one hundred per cent. Use this library."
 
 ## D15 · 2026-12-21 · Streaming: decisions S1–S8
 

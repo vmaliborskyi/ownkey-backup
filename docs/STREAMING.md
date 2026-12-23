@@ -143,7 +143,7 @@ outside the UI thread.
 
 Recommendation: **a**, with an option to run in the caller's isolate for
 tests and command-line tools. Providers must therefore be usable from any
-isolate (both current providers are; the D14 provider will be checked).
+isolate (both current providers are; Castellum, the D14 provider, will be checked).
 
 ### S8. The in-memory API
 
